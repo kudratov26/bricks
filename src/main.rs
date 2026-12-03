@@ -50,6 +50,13 @@ async fn main() -> Result<()> {
         )
         .init();
 
+    // Load local env files before reading config or CLI env. Explicit shell
+    // environment variables always win; `.env.local` overrides `.env`.
+    // (dotenvy does not override already-set variables.)
+    let _ = dotenvy::from_filename(".env.local");
+    let _ = dotenvy::from_filename(".env");
+    let _ = dotenvy::dotenv();
+
     let cli = Cli::parse();
     match cli.command.unwrap_or(Command::Serve {
         bind: "127.0.0.1".to_owned(),
