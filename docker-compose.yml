@@ -1,0 +1,19 @@
+services:
+  bricks:
+    build: .
+    image: bricks:latest
+    ports:
+      - "8787:8787"
+    volumes:
+      - bricks-data:/data
+    environment:
+      # Deterministic offline provider by default. For a real model set:
+      #   BRICKS_LLM: openai
+      #   BRICKS_BASE_URL: https://api.x.ai/v1
+      #   BRICKS_MODEL: grok-4
+      #   BRICKS_API_KEY: ${BRICKS_API_KEY}
+      BRICKS_LLM: mock
+    restart: unless-stopped
+
+volumes:
+  bricks-data:

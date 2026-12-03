@@ -1,0 +1,7 @@
+**/target
+.git
+.gitignore
+.bricks
+data
+target
+.DS_Store

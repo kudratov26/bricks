@@ -26,7 +26,7 @@ Milestones are committed individually:
 - [x] **M3** — Agent runtime, per-bot computers, policy + approvals, delegation, providers
 - [x] **M4** — Routines, replayable workflows, reviewable memory
 - [x] **M5** — Web UI and guided demo
-- [ ] **M6** — Documentation, container, final polish
+- [x] **M6** — Documentation, container, final polish
 
 ## Quickstart
 
@@ -93,10 +93,27 @@ no-build-step UI (embedded in the binary, no CDNs) ships with:
 - a **local outbox** view — `email_send` is simulated, nothing leaves the
   machine.
 
+### Run in Docker
+
+```bash
+# deterministic offline provider; data persists in a named volume
+docker compose up --build
+# or plain Docker:
+docker build -t bricks .
+docker run --rm -p 8787:8787 -v bricks-data:/data bricks
+```
+
+Open <http://127.0.0.1:8787>. The container binds `0.0.0.0` and stores state
+in `/data`; it ships **no auth**, so put it behind a reverse proxy + auth if
+exposed beyond localhost. Copy `.env.example` for provider settings.
+
 ## Documentation
 
 - [RESEARCH.md](RESEARCH.md) — evidence from official Grok Bot pages
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — design and trade-offs (M6)
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — architecture, run lifecycle, honest limitations
+- `.env.example` — environment variables for provider + behavior
+- `Dockerfile`, `docker-compose.yml`, `.dockerignore` — container packaging
+- `.github/workflows/ci.yml` — fmt + clippy + tests
 
 ## License
 

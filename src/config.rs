@@ -89,6 +89,11 @@ impl Config {
                 "1" | "true" | "yes" | "on"
             );
         }
+        if let Ok(value) = std::env::var("BRICKS_MAX_DELEGATION_DEPTH") {
+            config.max_delegation_depth = value
+                .parse()
+                .with_context(|| format!("invalid BRICKS_MAX_DELEGATION_DEPTH {value:?}"))?;
+        }
         Ok(config)
     }
 
