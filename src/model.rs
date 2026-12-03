@@ -151,10 +151,21 @@ pub struct Bot {
     pub shared: bool,
     #[serde(default)]
     pub owner: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team_id: Option<String>,
 }
 
 fn default_true() -> bool {
     true
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Team {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    pub created_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -165,6 +176,8 @@ pub struct Channel {
     #[serde(default)]
     pub bot_ids: Vec<String>,
     pub created_at: DateTime<Utc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub team_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -433,6 +446,8 @@ pub struct State {
     #[serde(default)]
     pub seq: u64,
     #[serde(default)]
+    pub teams: Vec<Team>,
+    #[serde(default)]
     pub bots: Vec<Bot>,
     #[serde(default)]
     pub channels: Vec<Channel>,
@@ -468,6 +483,7 @@ impl Default for State {
             version: state_version(),
             user_name: default_user(),
             seq: 0,
+            teams: Vec::new(),
             bots: Vec::new(),
             channels: Vec::new(),
             messages: Vec::new(),
@@ -486,6 +502,10 @@ impl State {
     pub fn next_seq(&mut self) -> u64 {
         self.seq += 1;
         self.seq
+    }
+
+    pub fn team(&self, id: &str) -> Option<&Team> {
+        self.teams.iter().find(|team| team.id == id)
     }
 
     pub fn bot(&self, id: &str) -> Option<&Bot> {

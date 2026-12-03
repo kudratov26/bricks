@@ -9,7 +9,7 @@ use axum::{
         IntoResponse, Response,
         sse::{Event, KeepAlive, Sse},
     },
-    routing::{get, patch, post},
+    routing::{delete, get, patch, post},
 };
 use futures_util::StreamExt;
 use serde::Deserialize;
@@ -18,7 +18,10 @@ use tokio::sync::broadcast;
 use tokio_stream::wrappers::BroadcastStream;
 
 use crate::engine::Engine;
-use crate::model::{Approval, Bot, Learning, Message, Routine, Run, Workflow};
+use crate::model::{
+    Approval, Bot, Channel, Decision, Learning, MemoryItem, MemoryKind, Message, Policy,
+    PolicyRule, Routine, Run, Team, Workflow, new_id, now,
+};
 use crate::sandbox::Workspace;
 use crate::store::Store;
 use crate::template::{TemplateRegistry, install_template};
@@ -62,10 +65,17 @@ pub fn router(state: AppState) -> Router {
             "/api/templates/{handle}/install",
             post(install_template_route),
         )
-        .route("/api/bots", get(list_bots))
-        .route("/api/bots/{id}", get(get_bot))
+        .route("/api/teams", get(list_teams).post(create_team))
+        .route("/api/teams/{id}", patch(update_team).delete(delete_team))
+        .route("/api/bots", get(list_bots).post(create_bot))
+        .route(
+            "/api/bots/{id}",
+            get(get_bot).patch(update_bot).delete(delete_bot),
+        )
         .route("/api/bots/{id}/computer", get(list_computer))
         .route("/api/bots/{id}/computer/file", get(read_computer_file))
+        .route("/api/channels", post(create_channel))
+        .route("/api/channels/{id}", delete(delete_channel))
         .route("/api/runs", get(list_runs))
         .route("/api/runs/{id}", get(get_run))
         .route("/api/workflows", get(list_workflows).post(create_workflow))
@@ -228,21 +238,42 @@ async fn list_templates(
     Ok(Json(json!({ "templates": templates })))
 }
 
+#[derive(Debug, Default, Deserialize)]
+struct InstallTemplateRequest {
+    #[serde(default)]
+    team_id: Option<String>,
+}
+
 async fn install_template_route(
     AxumState(state): AxumState<AppState>,
     Path(handle): Path<String>,
+    request: Option<Json<InstallTemplateRequest>>,
 ) -> ApiResult<Bot> {
     let template = state
         .templates
         .get(&handle)
         .cloned()
         .ok_or_else(|| ApiError::not_found(format!("unknown template {handle}")))?;
-    let general = state
-        .store
-        .snapshot()?
-        .channel_by_name("general")
+    let team_id = request.and_then(|Json(r)| r.team_id);
+    let snapshot = state.store.snapshot()?;
+    let general = snapshot
+        .channels
+        .iter()
+        .find(|channel| {
+            channel.name == "general"
+                && match team_id.as_deref() {
+                    Some(team) => channel.team_id.as_deref() == Some(team),
+                    None => true,
+                }
+        })
         .map(|channel| channel.id.clone());
-    let bot = install_template(&state.store, &template, general.as_deref()).map_err(|error| {
+    let bot = install_template(
+        &state.store,
+        &template,
+        general.as_deref(),
+        team_id.as_deref(),
+    )
+    .map_err(|error| {
         if error.to_string().contains("already exists") {
             ApiError::conflict(error.to_string())
         } else {
@@ -268,6 +299,520 @@ async fn install_template_route(
 async fn list_bots(AxumState(state): AxumState<AppState>) -> ApiResult<Vec<Bot>> {
     let snapshot = state.store.snapshot()?;
     Ok(Json(snapshot.bots))
+}
+
+// ---------- teams ----------
+
+async fn list_teams(AxumState(state): AxumState<AppState>) -> ApiResult<Vec<Team>> {
+    let snapshot = state.store.snapshot()?;
+    Ok(Json(snapshot.teams))
+}
+
+#[derive(Debug, Deserialize)]
+struct CreateTeamRequest {
+    name: String,
+    #[serde(default)]
+    description: String,
+}
+
+async fn create_team(
+    AxumState(state): AxumState<AppState>,
+    Json(request): Json<CreateTeamRequest>,
+) -> ApiResult<Team> {
+    let name = request.name.trim().to_owned();
+    if name.is_empty() {
+        return Err(ApiError::bad_request("team name is empty"));
+    }
+    let id = new_id("team");
+    let team = Team {
+        id: id.clone(),
+        name,
+        description: request.description.trim().to_owned(),
+        created_at: now(),
+    };
+    let created = team.clone();
+    state.store.update(|state| {
+        state.teams.push(team);
+        // A new team starts with one general channel.
+        state.channels.push(Channel {
+            id: new_id("chn"),
+            name: "general".to_owned(),
+            purpose: "Team-wide updates".to_owned(),
+            bot_ids: Vec::new(),
+            created_at: now(),
+            team_id: Some(id.clone()),
+        });
+    })?;
+    state.notify();
+    Ok(Json(created))
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct UpdateTeamRequest {
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    description: Option<String>,
+}
+
+async fn update_team(
+    AxumState(state): AxumState<AppState>,
+    Path(id): Path<String>,
+    Json(request): Json<UpdateTeamRequest>,
+) -> ApiResult<Team> {
+    let team = state.store.update(|state| -> anyhow::Result<Team> {
+        let team = state
+            .teams
+            .iter_mut()
+            .find(|team| team.id == id)
+            .ok_or_else(|| anyhow::anyhow!("team {id} not found"))?;
+        if let Some(name) = request.name {
+            let name = name.trim().to_owned();
+            if name.is_empty() {
+                anyhow::bail!("team name cannot be empty");
+            }
+            team.name = name;
+        }
+        if let Some(description) = request.description {
+            team.description = description.trim().to_owned();
+        }
+        Ok(team.clone())
+    })??;
+    state.notify();
+    Ok(Json(team))
+}
+
+async fn delete_team(
+    AxumState(state): AxumState<AppState>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    // Bots belonging to this team are removed too; their computers are removed.
+    let bot_ids = {
+        let snapshot = state.store.snapshot()?;
+        if snapshot.team(&id).is_none() {
+            return Err(ApiError::not_found(format!("unknown team {id}")));
+        }
+        snapshot
+            .bots
+            .iter()
+            .filter(|bot| bot.team_id.as_deref() == Some(id.as_str()))
+            .map(|bot| bot.id.clone())
+            .collect::<Vec<_>>()
+    };
+    let channel_ids = {
+        let snapshot = state.store.snapshot()?;
+        snapshot
+            .channels
+            .iter()
+            .filter(|channel| channel.team_id.as_deref() == Some(id.as_str()))
+            .map(|channel| channel.id.clone())
+            .collect::<Vec<_>>()
+    };
+
+    for bot_id in &bot_ids {
+        remove_bot_dir(&state, bot_id);
+    }
+
+    state.store.update(|state| {
+        state.teams.retain(|team| team.id != id);
+        state
+            .bots
+            .retain(|bot| bot.team_id.as_deref() != Some(id.as_str()));
+        state
+            .channels
+            .retain(|channel| channel.team_id.as_deref() != Some(id.as_str()));
+        // remove messages in removed channels
+        let removed_channels = channel_ids.clone();
+        state
+            .messages
+            .retain(|message| !removed_channels.contains(&message.channel_id));
+        // remove automation for removed bots
+        state
+            .routines
+            .retain(|routine| !bot_ids.contains(&routine.bot_id));
+        state
+            .workflows
+            .retain(|workflow| !bot_ids.contains(&workflow.bot_id));
+        state
+            .learnings
+            .retain(|learning| !bot_ids.contains(&learning.bot_id));
+        state
+            .approvals
+            .retain(|approval| !bot_ids.contains(&approval.bot_id));
+        state.runs.retain(|run| !bot_ids.contains(&run.bot_id));
+        state.outbox.retain(|item| !bot_ids.contains(&item.bot_id));
+        for channel in &mut state.channels {
+            channel.bot_ids.retain(|bot_id| !bot_ids.contains(bot_id));
+        }
+    })?;
+    state.notify();
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------- bots ----------
+
+fn slugify(name: &str) -> String {
+    let mut slug = name
+        .to_ascii_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect::<String>();
+    while slug.contains("--") {
+        slug = slug.replace("--", "-");
+    }
+    slug.trim_matches('-').to_owned()
+}
+
+fn all_tool_names() -> Vec<String> {
+    crate::tools::all_specs()
+        .into_iter()
+        .map(|spec| spec.name.to_owned())
+        .collect()
+}
+
+fn default_policy() -> Policy {
+    Policy {
+        default: Decision::Allow,
+        rules: vec![PolicyRule {
+            tool: "email_send".to_owned(),
+            decision: Decision::Ask,
+            reason: "external email requires human approval".to_owned(),
+        }],
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct CreateBotRequest {
+    name: String,
+    #[serde(default)]
+    handle: Option<String>,
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    description: String,
+    #[serde(default)]
+    instructions: String,
+    #[serde(default)]
+    avatar: Option<String>,
+    #[serde(default)]
+    tools: Option<Vec<String>>,
+    #[serde(default)]
+    policy: Option<Policy>,
+    #[serde(default)]
+    shared: Option<bool>,
+    #[serde(default)]
+    team_id: Option<String>,
+    #[serde(default)]
+    memory: Option<Vec<String>>,
+}
+
+async fn create_bot(
+    AxumState(state): AxumState<AppState>,
+    Json(request): Json<CreateBotRequest>,
+) -> ApiResult<Bot> {
+    let name = request.name.trim().to_owned();
+    if name.is_empty() {
+        return Err(ApiError::bad_request("bot name is empty"));
+    }
+    let handle = match request.handle {
+        Some(handle) if !handle.trim().is_empty() => handle.trim().to_ascii_lowercase(),
+        _ => slugify(&name),
+    };
+    if !crate::template::is_valid_handle(&handle) {
+        return Err(ApiError::bad_request(format!(
+            "invalid handle {handle:?}; use lowercase letters, digits, '-' or '_'"
+        )));
+    }
+    let snapshot = state.store.snapshot()?;
+    if snapshot.bot_by_handle(&handle).is_some() {
+        return Err(ApiError::conflict(format!(
+            "a bot with handle @{handle} already exists"
+        )));
+    }
+    if let Some(team_id) = request.team_id.as_deref()
+        && snapshot.team(team_id).is_none()
+    {
+        return Err(ApiError::not_found(format!("unknown team {team_id}")));
+    }
+
+    let tools = match request.tools {
+        Some(tools) => {
+            let valid = all_tool_names();
+            let unknown = tools.iter().find(|tool| !valid.contains(*tool)).cloned();
+            if let Some(unknown) = unknown {
+                return Err(ApiError::bad_request(format!("unknown tool {unknown:?}")));
+            }
+            tools
+        }
+        None => all_tool_names(),
+    };
+
+    let id = new_id("bot");
+    let computer = state.store.ensure_computer(&id)?;
+    // Seed a starter note so the per-bot computer is inspectable immediately.
+    let _ = std::fs::create_dir_all(computer.join("notes"));
+    let _ = std::fs::write(
+        computer.join("notes").join("README.md"),
+        format!("# {name}\n\nPrivate workspace for @{handle}.\n"),
+    );
+
+    let memory = request
+        .memory
+        .unwrap_or_default()
+        .into_iter()
+        .map(|text| MemoryItem {
+            id: new_id("mem"),
+            text,
+            kind: MemoryKind::Fact,
+            source: "user".to_owned(),
+            created_at: now(),
+            shared: true,
+        })
+        .collect();
+
+    let owner = snapshot.user_name.clone();
+    let bot = Bot {
+        id,
+        handle,
+        name,
+        title: request.title.trim().to_owned(),
+        description: request.description.trim().to_owned(),
+        instructions: request.instructions,
+        avatar: request
+            .avatar
+            .filter(|a| !a.is_empty())
+            .unwrap_or_else(|| "🤖".to_owned()),
+        tools,
+        policy: request.policy.unwrap_or_else(default_policy),
+        memory,
+        created_at: now(),
+        enabled: true,
+        shared: request.shared.unwrap_or(true),
+        owner,
+        team_id: request.team_id,
+    };
+    let created = bot.clone();
+    let bot_id = bot.id.clone();
+    state.store.update(|state| state.bots.push(bot))?;
+    // Add to the team's general channel if present.
+    if let Some(team_id) = created.team_id.clone() {
+        state.store.update(|state| {
+            if let Some(channel) = state
+                .channels
+                .iter_mut()
+                .find(|c| c.team_id.as_deref() == Some(team_id.as_str()) && c.name == "general")
+                && !channel.bot_ids.contains(&bot_id)
+            {
+                channel.bot_ids.push(bot_id.clone());
+            }
+        })?;
+    }
+    state.notify();
+    Ok(Json(created))
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct UpdateBotRequest {
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    handle: Option<String>,
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    description: Option<String>,
+    #[serde(default)]
+    instructions: Option<String>,
+    #[serde(default)]
+    avatar: Option<String>,
+    #[serde(default)]
+    tools: Option<Vec<String>>,
+    #[serde(default)]
+    policy: Option<Policy>,
+    #[serde(default)]
+    enabled: Option<bool>,
+    #[serde(default)]
+    shared: Option<bool>,
+    #[serde(default)]
+    team_id: Option<String>,
+}
+
+async fn update_bot(
+    AxumState(state): AxumState<AppState>,
+    Path(id): Path<String>,
+    Json(request): Json<UpdateBotRequest>,
+) -> ApiResult<Bot> {
+    let snapshot = state.store.snapshot()?;
+    let team_id = request.team_id.clone();
+    if let Some(team_id) = team_id.as_deref()
+        && !team_id.is_empty()
+        && snapshot.team(team_id).is_none()
+    {
+        return Err(ApiError::not_found(format!("unknown team {team_id}")));
+    }
+    if let Some(tools) = request.tools.clone() {
+        let valid = all_tool_names();
+        if let Some(unknown) = tools.iter().find(|tool| !valid.contains(*tool)).cloned() {
+            return Err(ApiError::bad_request(format!("unknown tool {unknown:?}")));
+        }
+    }
+    let bot = state.store.update(|state| -> anyhow::Result<Bot> {
+        // find bot index by id or handle
+        let index = state
+            .bots
+            .iter()
+            .position(|bot| bot.id == id || bot.handle.eq_ignore_ascii_case(&id))
+            .ok_or_else(|| anyhow::anyhow!("bot {id} not found"))?;
+        if let Some(handle) = request.handle.clone() {
+            let handle = handle.trim().to_ascii_lowercase();
+            if !crate::template::is_valid_handle(&handle) {
+                anyhow::bail!("invalid handle {handle:?}");
+            }
+            if state.bots.iter().any(|other| {
+                other.id != state.bots[index].id && other.handle.eq_ignore_ascii_case(&handle)
+            }) {
+                anyhow::bail!("a bot with handle @{handle} already exists");
+            }
+            state.bots[index].handle = handle;
+        }
+        let bot = &mut state.bots[index];
+        if let Some(name) = request.name.clone() {
+            let name = name.trim().to_owned();
+            if name.is_empty() {
+                anyhow::bail!("bot name cannot be empty");
+            }
+            bot.name = name;
+        }
+        if let Some(title) = request.title.clone() {
+            bot.title = title.trim().to_owned();
+        }
+        if let Some(description) = request.description.clone() {
+            bot.description = description.trim().to_owned();
+        }
+        if let Some(instructions) = request.instructions.clone() {
+            bot.instructions = instructions;
+        }
+        if let Some(avatar) = request.avatar.clone() {
+            bot.avatar = avatar;
+        }
+        if let Some(tools) = request.tools.clone() {
+            bot.tools = tools;
+        }
+        if let Some(policy) = request.policy.clone() {
+            bot.policy = policy;
+        }
+        if let Some(enabled) = request.enabled {
+            bot.enabled = enabled;
+        }
+        if let Some(shared) = request.shared {
+            bot.shared = shared;
+        }
+        if let Some(team_id) = request.team_id.clone() {
+            bot.team_id = if team_id.is_empty() {
+                None
+            } else {
+                Some(team_id)
+            };
+        }
+        Ok(bot.clone())
+    })??;
+    state.notify();
+    Ok(Json(bot))
+}
+
+fn remove_bot_dir(state: &AppState, bot_id: &str) {
+    let dir = state.store.computer_dir(bot_id);
+    // Only remove inside the computers dir.
+    let computers = state.store.computers_dir();
+    if dir.starts_with(&computers) {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+async fn delete_bot(
+    AxumState(state): AxumState<AppState>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    let bot_id = {
+        let snapshot = state.store.snapshot()?;
+        snapshot
+            .bot(&id)
+            .map(|bot| bot.id.clone())
+            .or_else(|| snapshot.bot_by_handle(&id).map(|bot| bot.id.clone()))
+            .ok_or_else(|| ApiError::not_found(format!("unknown bot {id}")))?
+    };
+    remove_bot_dir(&state, &bot_id);
+    state.store.update(|state| {
+        state.bots.retain(|bot| bot.id != bot_id);
+        for channel in &mut state.channels {
+            channel.bot_ids.retain(|id| id != &bot_id);
+        }
+        state.routines.retain(|routine| routine.bot_id != bot_id);
+        state.workflows.retain(|workflow| workflow.bot_id != bot_id);
+        state.learnings.retain(|learning| learning.bot_id != bot_id);
+        state.approvals.retain(|approval| approval.bot_id != bot_id);
+        state.runs.retain(|run| run.bot_id != bot_id);
+        state.outbox.retain(|item| item.bot_id != bot_id);
+    })?;
+    state.notify();
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------- channels ----------
+
+#[derive(Debug, Deserialize)]
+struct CreateChannelRequest {
+    name: String,
+    #[serde(default)]
+    purpose: String,
+    #[serde(default)]
+    team_id: Option<String>,
+    #[serde(default)]
+    bot_ids: Option<Vec<String>>,
+}
+
+async fn create_channel(
+    AxumState(state): AxumState<AppState>,
+    Json(request): Json<CreateChannelRequest>,
+) -> ApiResult<Channel> {
+    let name = request.name.trim().to_ascii_lowercase();
+    if name.is_empty() {
+        return Err(ApiError::bad_request("channel name is empty"));
+    }
+    let snapshot = state.store.snapshot()?;
+    if let Some(team_id) = request.team_id.as_deref()
+        && snapshot.team(team_id).is_none()
+    {
+        return Err(ApiError::not_found(format!("unknown team {team_id}")));
+    }
+    let channel = Channel {
+        id: new_id("chn"),
+        name,
+        purpose: request.purpose.trim().to_owned(),
+        bot_ids: request.bot_ids.unwrap_or_default(),
+        created_at: now(),
+        team_id: request.team_id,
+    };
+    let created = channel.clone();
+    state.store.update(|state| state.channels.push(channel))?;
+    state.notify();
+    Ok(Json(created))
+}
+
+async fn delete_channel(
+    AxumState(state): AxumState<AppState>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    let snapshot = state.store.snapshot()?;
+    if snapshot.channel(&id).is_none() {
+        return Err(ApiError::not_found(format!("unknown channel {id}")));
+    }
+    state.store.update(|state| {
+        state.channels.retain(|channel| channel.id != id);
+        state.messages.retain(|message| message.channel_id != id);
+    })?;
+    state.notify();
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn get_bot(
@@ -535,8 +1080,9 @@ async fn run_workflow(
         Some(channel_id) => channel_id,
         None => snapshot
             .channel_by_name("general")
+            .or_else(|| snapshot.channels.first())
             .map(|channel| channel.id.clone())
-            .ok_or_else(|| ApiError::not_found("no general channel; pass channel_id"))?,
+            .ok_or_else(|| ApiError::not_found("no channel; pass channel_id"))?,
     };
     if snapshot.channel(&channel_id).is_none() {
         return Err(ApiError::not_found(format!("unknown channel {channel_id}")));

@@ -2,3 +2,5 @@
 /.bricks
 *.log
 .env
+.env.local
+.env.*.local

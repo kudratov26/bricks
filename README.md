@@ -31,14 +31,15 @@ Milestones are committed individually:
 ## Quickstart
 
 ```bash
-cargo run -- serve --seed
+cargo run -- serve
 ```
 
 Then open <http://127.0.0.1:8787> or drive the API:
 
 ```bash
-# Run the cross-team demo (chief → support + invoice)
-curl -X POST http://127.0.0.1:8787/api/demo/run
+# Fresh start: no demo data. Create a team + bot, or install a template:
+curl -X POST http://127.0.0.1:8787/api/teams -H 'content-type: application/json' -d '{"name":"My Team"}'
+curl -X POST http://127.0.0.1:8787/api/bots -H 'content-type: application/json' -d '{"name":"My Bot"}'
 
 # See what is waiting on a human
 curl http://127.0.0.1:8787/api/approvals
@@ -74,8 +75,6 @@ The scheduler checks routines every 15 seconds while the server is running.
 Open <http://127.0.0.1:8787> after `cargo run -- serve`. The vanilla-JS,
 no-build-step UI (embedded in the binary, no CDNs) ships with:
 
-- a **Guided demo**: one click runs `POST /api/demo/run`, then walks you
-  through delegation, reports, approvals, and the local outbox live;
 - a three-column workspace: channels + team on the left, chat in the middle,
   and an operations rail on the right with **Review** (approvals, learnings,
   outbox), **Activity** (run traces, replayable workflows, routines), and

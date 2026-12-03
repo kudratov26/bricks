@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#12100e">
+  <meta name="theme-color" content="#0f0d0b">
   <title>Bricks — AI teammates with their own computers</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23e2603f'/%3E%3Cpath d='M18 16h17c9 0 14 4 14 11 0 4-2 7-6 9 5 1 8 5 8 10 0 8-6 12-16 12H18V16zm10 8v8h6c3 0 5-1 5-4s-2-4-5-4h-6zm0 16v10h7c4 0 6-2 6-5s-2-5-6-5h-7z' fill='%23fff8ef'/%3E%3C/svg%3E">
+  <link rel="icon" type="image/svg+xml" href="/assets/bricks-mark.svg">
   <link rel="stylesheet" href="/app.css">
 </head>
 <body>
@@ -14,7 +14,10 @@
 
     <aside class="sidebar" id="sidebar">
       <div class="brand">
-        <div class="brand-mark">B</div>
+        <div class="brand-mark" aria-hidden="true">
+          <img src="/assets/bricks-mark.svg" alt="" onerror="this.remove()">
+          <span class="brand-fallback">B</span>
+        </div>
         <div class="brand-text">
           <div class="brand-name">Bricks</div>
           <div class="brand-sub">AI teammates</div>
@@ -22,26 +25,34 @@
         <button class="icon-btn only-mobile" data-action="close-panels" aria-label="Close menu">×</button>
       </div>
 
-      <button class="demo-cta" data-action="open-demo">
-        <span class="demo-spark">✦</span>
-        <span class="demo-cta-text">
-          <strong>Run the demo</strong>
-          <small>Chief delegates to two bots</small>
-        </span>
-        <span class="demo-arrow">→</span>
-      </button>
+      <div class="team-block">
+        <label class="section-label" for="teamSwitch">Team</label>
+        <div class="team-switch-row">
+          <select id="teamSwitch" class="team-select" aria-label="Current team"></select>
+          <button class="icon-btn" data-action="create-team" title="Create a team" aria-label="Create a team">+</button>
+        </div>
+        <div class="team-actions" id="teamActions"></div>
+      </div>
 
       <nav class="channel-nav" id="channelNav" aria-label="Channels">
-        <div class="section-label">Workspace</div>
+        <div class="section-label">
+          <span>Channels</span>
+          <button class="mini-btn" data-action="create-channel" title="New channel" aria-label="New channel">+</button>
+        </div>
         <div id="channelList"></div>
       </nav>
 
       <div class="sidebar-section">
         <div class="section-label">
-          <span>Team</span>
-          <button class="mini-btn" data-action="open-templates" title="Install a template">+</button>
+          <span>Teammates</span>
+          <span class="section-actions">
+            <button class="mini-btn" data-action="create-bot" title="New bot" aria-label="New bot">+</button>
+          </span>
         </div>
         <div class="bot-list" id="botList"></div>
+        <button class="sidebar-link" data-action="open-templates">
+          <span>＋</span> Install from templates
+        </button>
       </div>
 
       <div class="sidebar-foot" id="sidebarFoot"></div>
@@ -60,7 +71,6 @@
         <div class="head-actions">
           <span class="live-pill" id="livePill"><i></i> Live</span>
           <button class="btn btn-ghost only-mobile" data-action="toggle-ops">Review</button>
-          <button class="btn btn-ghost hide-small" data-action="open-demo">Guided demo</button>
         </div>
       </header>
 

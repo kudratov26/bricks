@@ -27,6 +27,7 @@ pub fn seed(store: &Store, registry: &TemplateRegistry) -> Result<SeedReport> {
                 purpose: "Company-wide updates and the daily huddle".to_owned(),
                 bot_ids: Vec::new(),
                 created_at: now,
+                team_id: None,
             },
             Channel {
                 id: new_id("chn"),
@@ -34,6 +35,7 @@ pub fn seed(store: &Store, registry: &TemplateRegistry) -> Result<SeedReport> {
                 purpose: "Customer issues, escalations, and queue health".to_owned(),
                 bot_ids: Vec::new(),
                 created_at: now,
+                team_id: None,
             },
             Channel {
                 id: new_id("chn"),
@@ -41,6 +43,7 @@ pub fn seed(store: &Store, registry: &TemplateRegistry) -> Result<SeedReport> {
                 purpose: "Invoices, purchase orders, and payments".to_owned(),
                 bot_ids: Vec::new(),
                 created_at: now,
+                team_id: None,
             },
             Channel {
                 id: new_id("chn"),
@@ -48,6 +51,7 @@ pub fn seed(store: &Store, registry: &TemplateRegistry) -> Result<SeedReport> {
                 purpose: "Renewals, accounts, and outbound drafts".to_owned(),
                 bot_ids: Vec::new(),
                 created_at: now,
+                team_id: None,
             },
         ];
         store.update(|state| state.channels.extend(channels))?;
@@ -62,7 +66,7 @@ pub fn seed(store: &Store, registry: &TemplateRegistry) -> Result<SeedReport> {
     for template in registry.list() {
         let exists = store.snapshot()?.bot_by_handle(&template.handle).is_some();
         if !exists {
-            install_template(store, template, general_id.as_deref())?;
+            install_template(store, template, general_id.as_deref(), None)?;
             report.installed_bots += 1;
         }
     }

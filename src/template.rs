@@ -215,6 +215,7 @@ pub fn install_template(
     store: &Store,
     template: &BotTemplate,
     default_channel_id: Option<&str>,
+    team_id: Option<&str>,
 ) -> Result<Bot> {
     validate_template(template)?;
     let existing = store.snapshot()?;
@@ -260,6 +261,7 @@ pub fn install_template(
         enabled: true,
         shared: template.shared,
         owner: existing.user_name.clone(),
+        team_id: team_id.map(str::to_owned),
     };
 
     let mut new_workflows = Vec::new();

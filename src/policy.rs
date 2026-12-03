@@ -77,6 +77,7 @@ mod tests {
             enabled: true,
             shared: true,
             owner: "alex".to_owned(),
+            team_id: None,
         }
     }
 

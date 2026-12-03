@@ -63,7 +63,17 @@ async fn main() -> Result<()> {
             data_dir,
             seed: force_seed,
         } => {
-            let (store, registry) = init_workspace(&data_dir, force_seed)?;
+            let (store, registry) = init_workspace(&data_dir)?;
+            // Demo data is opt-in only; a fresh Bricks starts empty.
+            if force_seed {
+                let report = seed::seed(&store, &registry)?;
+                info!(
+                    installed_bots = report.installed_bots,
+                    channels = report.channels,
+                    messages = report.messages,
+                    "demo workspace seeded (opt-in)"
+                );
+            }
             let config = Config::from_env()?;
             let llm = config.build_provider()?;
             let (tx, _) = broadcast::channel(128);
@@ -76,6 +86,7 @@ async fn main() -> Result<()> {
                 .route("/", get(bricks::ui::index))
                 .route("/app.css", get(bricks::ui::css))
                 .route("/app.js", get(bricks::ui::js))
+                .nest_service("/assets", tower_http::services::ServeDir::new("web/assets"))
                 .layer(TraceLayer::new_for_http());
             let addr: SocketAddr = format!("{bind}:{port}").parse()?;
             let listener = tokio::net::TcpListener::bind(addr).await?;
@@ -86,7 +97,8 @@ async fn main() -> Result<()> {
             axum::serve(listener, app).await?;
         }
         Command::Seed { data_dir } => {
-            let (store, registry) = init_workspace(&data_dir, true)?;
+            let (store, registry) = init_workspace(&data_dir)?;
+            seed::seed(&store, &registry)?;
             let snapshot = store.snapshot()?;
             println!(
                 "Seeded {} with {} bots, {} channels, {} messages",
@@ -101,21 +113,9 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
-fn init_workspace(
-    data_dir: &Path,
-    force_seed: bool,
-) -> Result<(Arc<Store>, Arc<TemplateRegistry>)> {
-    let (store, is_new) = Store::load_or_init(data_dir)?;
+fn init_workspace(data_dir: &Path) -> Result<(Arc<Store>, Arc<TemplateRegistry>)> {
+    let (store, _is_new) = Store::load_or_init(data_dir)?;
     let registry = TemplateRegistry::builtins()?;
-    let snapshot = store.snapshot()?;
-    if is_new || force_seed || snapshot.bots.is_empty() {
-        let report = seed::seed(&store, &registry)?;
-        info!(
-            installed_bots = report.installed_bots,
-            channels = report.channels,
-            messages = report.messages,
-            "demo workspace ready"
-        );
-    }
+    // No demo data is injected; a fresh workspace starts empty.
     Ok((Arc::new(store), Arc::new(registry)))
 }

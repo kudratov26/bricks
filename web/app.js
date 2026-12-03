@@ -10,6 +10,7 @@
     templates: [],
     provider: "mock",
     channelId: localStorage.getItem("bricks.channel") || null,
+    teamId: localStorage.getItem("bricks.team") || null,
     opsTab: "review",
     modal: null,
     lastRenderedChannel: null,
@@ -182,6 +183,7 @@
   const snapshot = () => app.snapshot || {};
   const channels = () => snapshot().channels || [];
   const bots = () => snapshot().bots || [];
+  const teams = () => snapshot().teams || [];
   const messages = () => snapshot().messages || [];
   const runs = () => snapshot().runs || [];
   const approvals = () => snapshot().approvals || [];
@@ -221,11 +223,42 @@
     return `<span class="avatar ${size}">${initials(name)}</span>`;
   }
 
+  function currentTeam() {
+    return teams().find((team) => team.id === app.teamId) || null;
+  }
+
+  function currentTeamId() {
+    return currentTeam()?.id || null;
+  }
+
+  function ensureTeam() {
+    if (app.teamId && currentTeam()) return;
+    app.teamId = teams()[0]?.id || null;
+    if (app.teamId) localStorage.setItem("bricks.team", app.teamId);
+    else localStorage.removeItem("bricks.team");
+  }
+
+  function channelsForCurrentTeam() {
+    const teamId = currentTeamId();
+    const list = channels();
+    if (!teamId) return list.filter((channel) => !channel.team_id || channel.team_id === null);
+    return list.filter((channel) => channel.team_id === teamId);
+  }
+
+  function botsForCurrentTeam() {
+    const teamId = currentTeamId();
+    const list = bots();
+    if (!teamId) return list.filter((bot) => !bot.team_id || bot.team_id === null);
+    return list.filter((bot) => bot.team_id === teamId);
+  }
+
   function ensureChannel() {
-    if (app.channelId && channelById(app.channelId)) return;
-    const general = channels().find((channel) => channel.name === "general");
-    app.channelId = general?.id || channels()[0]?.id || null;
+    const teamChannels = channelsForCurrentTeam();
+    if (app.channelId && teamChannels.some((channel) => channel.id === app.channelId)) return;
+    const general = teamChannels.find((channel) => channel.name === "general");
+    app.channelId = general?.id || teamChannels[0]?.id || null;
     if (app.channelId) localStorage.setItem("bricks.channel", app.channelId);
+    else localStorage.removeItem("bricks.channel");
   }
 
   function pendingApprovals() {
@@ -307,6 +340,7 @@
       app.snapshot = data.state;
       app.templates = data.templates || [];
       app.provider = data.provider || "mock";
+      ensureTeam();
       ensureChannel();
       renderAll();
     } catch (error) {
@@ -347,42 +381,76 @@
   }
 
   function renderSidebar() {
+    renderTeamSwitcher();
     const channelList = $("#channelList");
     const channel = currentChannel();
-    channelList.innerHTML = channels()
-      .map((item) => {
-        const active = channel && item.id === channel.id ? "active" : "";
-        const count = (item.bot_ids || []).length;
-        return `<button class="channel-item ${active}" data-action="select-channel" data-id="${esc(
-          item.id
-        )}">
-          <span class="channel-hash">#</span>
-          <span>${esc(item.name)}</span>
-          <span class="channel-badge">${count || ""}</span>
-        </button>`;
-      })
-      .join("");
+    const teamChannels = channelsForCurrentTeam();
+    channelList.innerHTML = teamChannels.length
+      ? teamChannels
+          .map((item) => {
+            const active = channel && item.id === channel.id ? "active" : "";
+            const count = (item.bot_ids || []).length;
+            return `<button class="channel-item ${active}" data-action="select-channel" data-id="${esc(
+              item.id
+            )}">
+              <span class="channel-hash">#</span>
+              <span>${esc(item.name)}</span>
+              <span class="channel-badge">${count || ""}</span>
+            </button>`;
+          })
+          .join("")
+      : `<div class="sidebar-empty">No channels yet.${currentTeam() ? ' <button class="link" data-action="create-channel">Create one</button>' : ""}</div>`;
 
-    $("#botList").innerHTML = bots()
-      .map(
-        (bot) => `<button class="bot-list-item" data-action="open-bot" data-id="${esc(
-          bot.id
-        )}" title="Open ${esc(bot.name)}">
-          ${botAvatar(bot)}
-          <span class="bot-list-main">
-            <span class="bot-list-name">${esc(bot.name)}</span>
-            <span class="bot-list-title">${esc(bot.title)}</span>
-          </span>
-          ${bot.enabled ? '<span class="online-dot"></span>' : ""}
-        </button>`
-      )
-      .join("");
+    const teamBots = botsForCurrentTeam();
+    $("#botList").innerHTML = teamBots.length
+      ? teamBots
+          .map(
+            (bot) => `<button class="bot-list-item" data-action="open-bot" data-id="${esc(
+              bot.id
+            )}" title="Open ${esc(bot.name)}">
+              ${botAvatar(bot)}
+              <span class="bot-list-main">
+                <span class="bot-list-name">${esc(bot.name)}</span>
+                <span class="bot-list-title">${esc(bot.title || "Bot")}</span>
+              </span>
+              ${bot.enabled ? '<span class="online-dot"></span>' : ""}
+            </button>`
+          )
+          .join("")
+      : `<div class="sidebar-empty">No teammates yet. <button class="link" data-action="create-bot">Create a bot</button></div>`;
 
     const pending = pendingApprovals().length;
     $("#sidebarFoot").innerHTML = `<span class="foot-dot"></span>
       <span>${esc(app.provider)} provider</span>
       <span>·</span>
       <code>${pending ? `${pending} pending` : "all clear"}</code>`;
+  }
+
+  function renderTeamSwitcher() {
+    const sel = $("#teamSwitch");
+    if (!sel) return;
+    const current = currentTeam();
+    const list = teams();
+    sel.innerHTML = list.length
+      ? list
+          .map(
+            (team) =>
+              `<option value="${esc(team.id)}" ${current?.id === team.id ? "selected" : ""}>${esc(
+                team.name
+              )}</option>`
+          )
+          .join("")
+      : `<option value="">No teams yet</option>`;
+    sel.disabled = !list.length;
+
+    const actions = $("#teamActions");
+    if (!actions) return;
+    if (!current) {
+      actions.innerHTML = `<button class="btn btn-sm" style="width:100%" data-action="create-team">Create a team</button>`;
+    } else {
+      actions.innerHTML = `<button class="btn btn-sm btn-ghost" data-action="team-settings">Team settings</button>
+        <button class="btn btn-sm btn-red" data-action="delete-team">Delete team</button>`;
+    }
   }
 
   function renderHeader() {
@@ -826,9 +894,10 @@
   }
 
   function renderTeam() {
+    const teamBots = botsForCurrentTeam();
     let html = `<div class="ops-section">
-      ${sectionHead("Your team", `${bots().length}`)}
-      ${bots()
+      ${sectionHead(currentTeam()?.name || "Your team", `${teamBots.length}`)}
+      ${teamBots
         .map((bot) => {
           const memory = (bot.memory || []).length;
           const workflowsCount = workflows().filter((item) => item.bot_id === bot.id).length;
@@ -848,7 +917,8 @@
           </button>`;
         })
         .join("")}
-      <button class="btn" style="width:100%;margin-top:4px" data-action="open-templates">Install a template</button>
+      <button class="btn" style="width:100%;margin-top:4px" data-action="create-bot">Create a bot</button>
+      <button class="btn btn-ghost" style="width:100%;margin-top:4px" data-action="open-templates">Install a template</button>
     </div>`;
     html += `<div class="ops-section">
       ${sectionHead("How Bricks works", "")}
@@ -896,6 +966,18 @@
         break;
       case "templates":
         content = templatesModal();
+        break;
+      case "create-team":
+        content = createTeamModal();
+        break;
+      case "create-bot":
+        content = createBotModal();
+        break;
+      case "create-channel":
+        content = createChannelModal();
+        break;
+      case "team-settings":
+        content = teamSettingsModal();
         break;
       default:
         content = "";
@@ -987,6 +1069,7 @@
       </div>
       <div class="modal-body">${body}</div>
       <footer class="modal-foot">
+        <button class="btn btn-red" style="margin-right:auto" data-action="delete-bot" data-id="${esc(bot.id)}">Delete bot</button>
         <button class="btn btn-ghost" data-action="close-modal">Close</button>
       </footer>
     </section>`;
@@ -1239,6 +1322,171 @@
   }
 
   // ----- templates modal -----
+
+  // ----- creation / management modals -----
+
+  function createTeamModal() {
+    return `<section class="modal">
+      <header class="modal-head">
+        <div class="modal-head-main"><h2>Create a team</h2><p>Teams group your bots and channels.</p></div>
+        ${modalCloseButton()}
+      </header>
+      <div class="modal-body">
+        <label class="field"><span>Team name</span><input id="ctName" type="text" placeholder="e.g. Finance" autocomplete="off"></label>
+        <label class="field"><span>Description <span class="muted">(optional)</span></span><input id="ctDesc" type="text" placeholder="What this team does"></label>
+      </div>
+      <footer class="modal-foot">
+        <button class="btn btn-ghost" data-action="close-modal">Cancel</button>
+        <button class="btn btn-accent" data-action="submit-create-team">Create team</button>
+      </footer>
+    </section>`;
+  }
+
+  function createChannelModal() {
+    return `<section class="modal">
+      <header class="modal-head">
+        <div class="modal-head-main"><h2>New channel</h2><p>Add a channel to ${esc(currentTeam()?.name || "this team")}.</p></div>
+        ${modalCloseButton()}
+      </header>
+      <div class="modal-body">
+        <label class="field"><span>Channel name</span><input id="ccName" type="text" placeholder="e.g. triage" autocomplete="off"></label>
+        <label class="field"><span>Purpose <span class="muted">(optional)</span></span><input id="ccPurpose" type="text" placeholder="What this channel is for"></label>
+      </div>
+      <footer class="modal-foot">
+        <button class="btn btn-ghost" data-action="close-modal">Cancel</button>
+        <button class="btn btn-accent" data-action="submit-create-channel">Create channel</button>
+      </footer>
+    </section>`;
+  }
+
+  function createBotModal() {
+    return `<section class="modal">
+      <header class="modal-head">
+        <div class="modal-head-main"><h2>Create a bot</h2><p>A specialist teammate with its own computer.</p></div>
+        ${modalCloseButton()}
+      </header>
+      <div class="modal-body">
+        <label class="field"><span>Name</span><input id="cbName" type="text" placeholder="e.g. Support Bot" autocomplete="off"></label>
+        <label class="field"><span>Handle <span class="muted">(optional, @name)</span></span><input id="cbHandle" type="text" placeholder="support" autocomplete="off"></label>
+        <label class="field"><span>Title <span class="muted">(optional)</span></span><input id="cbTitle" type="text" placeholder="Customer support"></label>
+        <label class="field"><span>Avatar emoji <span class="muted">(optional)</span></span><input id="cbAvatar" type="text" placeholder="🤖" maxlength="4"></label>
+        <label class="field"><span>Instructions <span class="muted">(optional)</span></span><textarea id="cbInstructions" rows="4" placeholder="How this bot should work…"></textarea></label>
+        ${currentTeam() ? `<p class="muted" style="margin:0;font-size:11px">Creating in ${esc(currentTeam().name)}. The bot gets its own private computer.</p>` : `<p class="muted" style="margin:0;font-size:11px">No team selected. Create a team first, or create this bot unaffiliated.</p>`}
+      </div>
+      <footer class="modal-foot">
+        <button class="btn btn-ghost" data-action="close-modal">Cancel</button>
+        <button class="btn btn-accent" data-action="submit-create-bot">Create bot</button>
+      </footer>
+    </section>`;
+  }
+
+  function teamSettingsModal() {
+    const team = currentTeam();
+    if (!team) return modalShell("Team", `<div class="result-box">No team selected.</div>`);
+    return `<section class="modal">
+      <header class="modal-head">
+        <div class="modal-head-main"><h2>Team settings</h2><p>${esc(team.id)}</p></div>
+        ${modalCloseButton()}
+      </header>
+      <div class="modal-body">
+        <label class="field"><span>Team name</span><input id="tsName" type="text" value="${esc(team.name)}"></label>
+        <label class="field"><span>Description</span><input id="tsDesc" type="text" value="${esc(team.description || "")}"></label>
+      </div>
+      <footer class="modal-foot">
+        <button class="btn btn-red" style="margin-right:auto" data-action="delete-team">Delete team</button>
+        <button class="btn btn-ghost" data-action="close-modal">Cancel</button>
+        <button class="btn btn-accent" data-action="submit-team-settings">Save</button>
+      </footer>
+    </section>`;
+  }
+
+  // ----- creation / management actions -----
+
+  async function createTeam() {
+    const name = ($("#ctName")?.value || "").trim();
+    const description = ($("#ctDesc")?.value || "").trim();
+    if (!name) { toast("Team name is required", "error"); return; }
+    const team = await api("/api/teams", { method: "POST", body: { name, description } });
+    app.teamId = team.id;
+    localStorage.setItem("bricks.team", team.id);
+    app.channelId = null;
+    toast(`Created team ${team.name}`, "success");
+    closeModal();
+    await refresh();
+  }
+
+  async function createChannel() {
+    const name = ($("#ccName")?.value || "").trim();
+    const purpose = ($("#ccPurpose")?.value || "").trim();
+    if (!name) { toast("Channel name is required", "error"); return; }
+    const channel = await api("/api/channels", {
+      method: "POST",
+      body: { name, purpose, team_id: currentTeamId() },
+    });
+    app.channelId = channel.id;
+    localStorage.setItem("bricks.channel", channel.id);
+    toast(`Created #${channel.name}`, "success");
+    closeModal();
+    await refresh();
+  }
+
+  async function createBot() {
+    const name = ($("#cbName")?.value || "").trim();
+    if (!name) { toast("Bot name is required", "error"); return; }
+    const handle = ($("#cbHandle")?.value || "").trim();
+    const body = {
+      name,
+      title: ($("#cbTitle")?.value || "").trim(),
+      instructions: ($("#cbInstructions")?.value || ""),
+      team_id: currentTeamId(),
+    };
+    if (handle) body.handle = handle;
+    const avatar = ($("#cbAvatar")?.value || "").trim();
+    if (avatar) body.avatar = avatar;
+    const bot = await api("/api/bots", { method: "POST", body });
+    toast(`Created @${bot.handle}`, "success");
+    closeModal();
+    await refresh();
+    openBot(bot.id, "profile");
+  }
+
+  async function saveTeamSettings() {
+    const team = currentTeam();
+    if (!team) return;
+    const name = ($("#tsName")?.value || "").trim();
+    const description = ($("#tsDesc")?.value || "").trim();
+    if (!name) { toast("Team name is required", "error"); return; }
+    await api(`/api/teams/${encodeURIComponent(team.id)}`, { method: "PATCH", body: { name, description } });
+    toast("Team updated", "success");
+    closeModal();
+    await refresh();
+  }
+
+  async function deleteTeam() {
+    const team = currentTeam();
+    if (!team) return;
+    const ok = window.confirm(`Delete team "${team.name}"?\n\nThis deletes its channels, messages, bots, and their computers. This cannot be undone.`);
+    if (!ok) return;
+    await api(`/api/teams/${encodeURIComponent(team.id)}`, { method: "DELETE" });
+    app.teamId = null;
+    app.channelId = null;
+    localStorage.removeItem("bricks.team");
+    localStorage.removeItem("bricks.channel");
+    toast(`Deleted team ${team.name}`, "success");
+    closeModal();
+    await refresh();
+  }
+
+  async function deleteBot(id) {
+    const bot = botById(id) || bots().find((b) => b.id === id);
+    const name = bot?.name || "this bot";
+    const ok = window.confirm(`Delete bot "${name}"?\n\nThis removes it, its memory, automation, and its private computer. This cannot be undone.`);
+    if (!ok) return;
+    await api(`/api/bots/${encodeURIComponent(id)}`, { method: "DELETE" });
+    toast(`Deleted ${name}`, "success");
+    closeModal();
+    await refresh();
+  }
 
   function openTemplates() {
     openModal({ type: "templates" });
@@ -1521,7 +1769,10 @@
   }
 
   async function installTemplate(handle) {
-    await api(`/api/templates/${encodeURIComponent(handle)}/install`, { method: "POST" });
+    await api(`/api/templates/${encodeURIComponent(handle)}/install`, {
+      method: "POST",
+      body: { team_id: currentTeamId() },
+    });
     toast(`Installed @${handle}`, "success");
     await refresh();
   }
@@ -1547,7 +1798,7 @@
   async function runWorkflow(id) {
     const run = await api(`/api/workflows/${encodeURIComponent(id)}/run`, {
       method: "POST",
-      body: {},
+      body: { channel_id: app.channelId || undefined },
     });
     toast("Workflow started", "success");
     await refresh();
@@ -1866,6 +2117,57 @@
     if (action === "select-tab") {
       app.opsTab = target.dataset.tab;
       renderOps();
+      return;
+    }
+
+    if (action === "select-team") {
+      app.teamId = target.dataset.id || null;
+      if (app.teamId) localStorage.setItem("bricks.team", app.teamId);
+      app.channelId = null;
+      localStorage.removeItem("bricks.channel");
+      ensureChannel();
+      renderAll();
+      return;
+    }
+    if (action === "create-team") {
+      openModal({ type: "create-team" });
+      return;
+    }
+    if (action === "submit-create-team") {
+      runAction(target, createTeam);
+      return;
+    }
+    if (action === "create-channel") {
+      openModal({ type: "create-channel" });
+      return;
+    }
+    if (action === "submit-create-channel") {
+      runAction(target, createChannel);
+      return;
+    }
+    if (action === "create-bot") {
+      openModal({ type: "create-bot" });
+      return;
+    }
+    if (action === "submit-create-bot") {
+      runAction(target, createBot);
+      return;
+    }
+    if (action === "team-settings") {
+      openModal({ type: "team-settings" });
+      return;
+    }
+    if (action === "submit-team-settings") {
+      runAction(target, saveTeamSettings);
+      return;
+    }
+    if (action === "delete-team") {
+      runAction(target, deleteTeam);
+      return;
+    }
+    if (action === "delete-bot") {
+      runAction(target, () => deleteBot(id));
+      return;
     }
   });
 
@@ -1874,6 +2176,19 @@
     if (tab && tab.closest("#opsTabs")) {
       app.opsTab = tab.dataset.tab;
       renderOps();
+    }
+  });
+
+  document.addEventListener("change", (event) => {
+    if (event.target && event.target.id === "teamSwitch") {
+      const value = event.target.value || null;
+      app.teamId = value;
+      if (value) localStorage.setItem("bricks.team", value);
+      else localStorage.removeItem("bricks.team");
+      app.channelId = null;
+      localStorage.removeItem("bricks.channel");
+      ensureChannel();
+      renderAll();
     }
   });
 
