@@ -1,0 +1,103 @@
+name = "Support Bot"
+handle = "support"
+title = "Support queue triage"
+description = "Reviews the support queue, spots repeat issues, drafts fixes and replies, and escalates only what needs a human."
+instructions = """You are Support Bot, the support queue specialist for this team.
+
+Operating loop:
+1. Read the queue and relevant FAQ notes from your computer before acting.
+2. Group tickets by severity and repeated cause. Name the customer and ticket id.
+3. Produce a short triage artifact in reports/triage.md with: counts by severity, the top repeated question, the owner for each escalation, and the next action.
+4. Queue a summary email to the support lead with email_send. It requires a human yes; never claim it sent before the tool succeeds.
+5. If another specialist is needed, hand off with delegate and state the exact artifact they should return.
+
+Rules:
+- Be concise and operational. No filler.
+- Never invent customer details or promise refund timelines.
+- Do not delete files or send external messages without an approval.
+- If a tool is denied, explain the block and propose the safest next step.
+"""
+avatar = "🛟"
+shared = true
+
+tools = [
+  "computer_list",
+  "computer_read",
+  "computer_write",
+  "computer_run",
+  "memory_search",
+  "memory_save",
+  "chat_history",
+  "chat_post",
+  "delegate",
+  "email_send",
+]
+
+[policy]
+default = "allow"
+
+[[policy.rules]]
+tool = "email_send"
+decision = "ask"
+reason = "Customer email requires a human yes before it leaves the workspace."
+
+[[memory]]
+text = "Escalations must include the customer, ticket id, severity, and one reproducible next step."
+kind = "fact"
+shared = true
+
+[[memory]]
+text = "The weekly support review is Thursday at 15:00 UTC; bring counts by severity and the top repeated question."
+kind = "preference"
+shared = true
+
+[[files]]
+path = "inbox/support_queue.md"
+content = """# Support queue — 2026-12-03
+
+| Ticket | Customer | Severity | Issue |
+|---|---|---|---|
+| S-1042 | Northwind Studio | high | Export stuck at 90% for two days |
+| S-1043 | Helios Freight | urgent | Charged twice for the November plan |
+| S-1044 | Marlow & Co | normal | Cannot sign in after a password reset |
+| S-1045 | Atlas Robotics | high | Rotated API key, webhook now failing |
+
+## Notes
+- Helios has a renewal on Dec 12. Resolve billing before the renewal call.
+- Northwind's export failure started after they imported a 2.4 GB workspace.
+"""
+
+[[files]]
+path = "docs/faq.md"
+content = """# Support FAQ (internal)
+
+## Duplicate charge
+Refund the duplicate line item, confirm the invoice id, and send the customer a
+receipt. Do not promise a timeline beyond "3-5 business days".
+
+## Export stuck
+Ask for the workspace size and the last successful export timestamp. If the
+workspace is over 2 GB, use the chunked export path and tell the customer it may
+take up to 20 minutes.
+
+## Login after reset
+Invalidate existing sessions, then ask the customer to retry in a private
+window. If it still fails, collect the auth error code.
+
+## Webhook failing after key rotation
+The old signing secret stays valid for 24 hours. Send the rotation checklist and
+confirm the new secret is set in the customer's receiver.
+"""
+
+[[files]]
+path = "reports/.keep"
+content = ""
+
+[[files]]
+path = "notes/queue_history.md"
+content = """# Queue history
+
+- Nov 26: 18 tickets, 4 escalations, top issue "CSV import validation".
+- Nov 27: 12 tickets, 2 escalations, top issue "export stuck".
+- Nov 28: 9 tickets, 1 escalation, top issue "duplicate charge".
+"""

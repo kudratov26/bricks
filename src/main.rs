@@ -1,10 +1,13 @@
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use anyhow::Result;
-use axum::{Json, Router, routing::get};
+use axum::{Router, response::Html, routing::get};
+use bricks::{AppState, Store, TemplateRegistry, api, seed};
 use clap::{Parser, Subcommand};
-use serde_json::json;
+use tokio::sync::broadcast;
+use tower_http::trace::TraceLayer;
 use tracing::info;
 use tracing_subscriber::EnvFilter;
 
@@ -28,6 +31,9 @@ enum Command {
         /// Directory for state and bot computers.
         #[arg(long, env = "BRICKS_DATA_DIR", default_value = ".bricks")]
         data_dir: PathBuf,
+        /// Install/refresh the demo workspace on startup.
+        #[arg(long)]
+        seed: bool,
     },
     /// Initialize the data directory with the demo workspace.
     Seed {
@@ -49,26 +55,80 @@ async fn main() -> Result<()> {
         bind: "127.0.0.1".to_owned(),
         port: 8787,
         data_dir: PathBuf::from(".bricks"),
+        seed: false,
     }) {
         Command::Serve {
             bind,
             port,
             data_dir,
+            seed: force_seed,
         } => {
-            std::fs::create_dir_all(&data_dir)?;
-            let app = Router::new().route(
-                "/healthz",
-                get(|| async { Json(json!({"ok": true, "service": "bricks"})) }),
-            );
+            let (store, registry) = init_workspace(&data_dir, force_seed)?;
+            let (tx, _) = broadcast::channel(128);
+            let state = AppState::new(store, registry, tx);
+            let app = api::router(state)
+                .route("/", get(root))
+                .layer(TraceLayer::new_for_http());
             let addr: SocketAddr = format!("{bind}:{port}").parse()?;
             let listener = tokio::net::TcpListener::bind(addr).await?;
             info!("Bricks listening on http://{addr} (data: {})", data_dir.display());
             axum::serve(listener, app).await?;
         }
         Command::Seed { data_dir } => {
-            std::fs::create_dir_all(&data_dir)?;
-            println!("Initialized {}", data_dir.display());
+            let (store, registry) = init_workspace(&data_dir, true)?;
+            let snapshot = store.snapshot()?;
+            println!(
+                "Seeded {} with {} bots, {} channels, {} messages",
+                data_dir.display(),
+                snapshot.bots.len(),
+                snapshot.channels.len(),
+                snapshot.messages.len()
+            );
+            let _ = registry;
         }
     }
     Ok(())
+}
+
+fn init_workspace(
+    data_dir: &Path,
+    force_seed: bool,
+) -> Result<(Arc<Store>, Arc<TemplateRegistry>)> {
+    let (store, is_new) = Store::load_or_init(data_dir)?;
+    let registry = TemplateRegistry::builtins()?;
+    let snapshot = store.snapshot()?;
+    if is_new || force_seed || snapshot.bots.is_empty() {
+        let report = seed::seed(&store, &registry)?;
+        info!(
+            installed_bots = report.installed_bots,
+            channels = report.channels,
+            messages = report.messages,
+            "demo workspace ready"
+        );
+    }
+    Ok((Arc::new(store), Arc::new(registry)))
+}
+
+async fn root() -> Html<&'static str> {
+    Html(
+        r#"<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Bricks</title>
+<style>
+body{font-family:ui-sans-serif,system-ui,sans-serif;background:#11100e;color:#f4ede3;display:grid;place-items:center;min-height:100vh;margin:0}
+main{max-width:640px;padding:2rem}
+h1{font-size:2rem;margin:0 0 .5rem}code{background:#26221d;padding:.15rem .35rem;border-radius:4px}
+a{color:#f0a35e}
+</style></head>
+<body><main>
+<h1>Bricks</h1>
+<p>Self-hosted AI teammates with their own computers.</p>
+<p>The API is live. The web UI arrives in milestone 6.</p>
+<ul>
+<li><a href="/healthz">/healthz</a></li>
+<li><a href="/api/state">/api/state</a></li>
+<li><a href="/api/templates">/api/templates</a></li>
+</ul>
+</main></body></html>"#,
+    )
 }

@@ -22,7 +22,7 @@ small, inspectable Rust system you can run on your own machine.
 Milestones are committed individually:
 
 - [x] **M1** — Research dossier + Rust scaffold
-- [ ] **M2** — Chat workspace, bots, persistent store
+- [x] **M2** — Chat workspace, bots, persistent store
 - [ ] **M3** — Agent runtime, tools, mock + OpenAI-compatible providers
 - [ ] **M4** — Per-bot computers, policy engine, approval gates
 - [ ] **M5** — Delegation, routines, workflows, reviewable memory
