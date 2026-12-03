@@ -23,10 +23,10 @@ Milestones are committed individually:
 
 - [x] **M1** — Research dossier + Rust scaffold
 - [x] **M2** — Chat workspace, bots, persistent store
-- [ ] **M3** — Agent runtime, tools, mock + OpenAI-compatible providers
-- [ ] **M4** — Per-bot computers, policy engine, approval gates
-- [ ] **M5** — Delegation, routines, workflows, reviewable memory
-- [ ] **M6** — Web UI, demo, docs, container
+- [x] **M3** — Agent runtime, per-bot computers, policy + approvals, delegation, providers
+- [ ] **M4** — Routines, workflows, reviewable memory
+- [ ] **M5** — Web UI and guided demo
+- [ ] **M6** — Documentation, container, final polish
 
 ## Quickstart
 

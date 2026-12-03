@@ -4,7 +4,11 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use axum::{Router, response::Html, routing::get};
-use bricks::{AppState, Store, TemplateRegistry, api, seed};
+use bricks::{
+    AppState, Engine, Store, TemplateRegistry,
+    config::Config,
+    seed,
+};
 use clap::{Parser, Subcommand};
 use tokio::sync::broadcast;
 use tower_http::trace::TraceLayer;
@@ -64,14 +68,27 @@ async fn main() -> Result<()> {
             seed: force_seed,
         } => {
             let (store, registry) = init_workspace(&data_dir, force_seed)?;
+            let config = Config::from_env()?;
+            let llm = config.build_provider()?;
             let (tx, _) = broadcast::channel(128);
-            let state = AppState::new(store, registry, tx);
-            let app = api::router(state)
+            let engine = Arc::new(Engine::new(
+                Arc::clone(&store),
+                config,
+                llm,
+                tx.clone(),
+            ));
+            let provider = engine.provider_name().to_owned();
+            let state = AppState::new(store, registry, tx, engine);
+            let app = Router::new()
+                .merge(bricks::api::router(state))
                 .route("/", get(root))
                 .layer(TraceLayer::new_for_http());
             let addr: SocketAddr = format!("{bind}:{port}").parse()?;
             let listener = tokio::net::TcpListener::bind(addr).await?;
-            info!("Bricks listening on http://{addr} (data: {})", data_dir.display());
+            info!(
+                "Bricks listening on http://{addr} (data: {}, provider: {provider})",
+                data_dir.display()
+            );
             axum::serve(listener, app).await?;
         }
         Command::Seed { data_dir } => {

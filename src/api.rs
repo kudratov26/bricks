@@ -11,7 +11,8 @@ use serde::Deserialize;
 use serde_json::json;
 use tokio::sync::broadcast;
 
-use crate::model::{Bot, Message};
+use crate::engine::Engine;
+use crate::model::{Approval, Bot, Message, Run};
 use crate::store::Store;
 use crate::template::{TemplateRegistry, install_template};
 
@@ -20,6 +21,7 @@ pub struct AppState {
     pub store: Arc<Store>,
     pub templates: Arc<TemplateRegistry>,
     pub tx: broadcast::Sender<()>,
+    pub engine: Arc<Engine>,
 }
 
 impl AppState {
@@ -27,11 +29,13 @@ impl AppState {
         store: Arc<Store>,
         templates: Arc<TemplateRegistry>,
         tx: broadcast::Sender<()>,
+        engine: Arc<Engine>,
     ) -> Self {
         Self {
             store,
             templates,
             tx,
+            engine,
         }
     }
 
@@ -44,10 +48,17 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/healthz", get(health))
         .route("/api/state", get(get_state))
+        .route("/api/demo/run", post(run_demo))
         .route("/api/templates", get(list_templates))
         .route("/api/templates/{handle}/install", post(install_template_route))
         .route("/api/bots", get(list_bots))
         .route("/api/bots/{id}", get(get_bot))
+        .route("/api/runs", get(list_runs))
+        .route("/api/runs/{id}", get(get_run))
+        .route("/api/approvals", get(list_approvals))
+        .route("/api/approvals/{id}/approve", post(approve))
+        .route("/api/approvals/{id}/reject", post(reject))
+        .route("/api/outbox", get(list_outbox))
         .route(
             "/api/channels/{id}/messages",
             get(list_messages).post(post_message),
@@ -133,6 +144,7 @@ async fn get_state(
         "state": snapshot,
         "templates": templates,
         "computers_dir": state.store.computers_dir().display().to_string(),
+        "provider": state.engine.provider_name(),
     })))
 }
 
@@ -320,6 +332,111 @@ async fn post_message(
     let message = state
         .store
         .post_message(&channel.id, thread_id.as_deref(), author, &text)?;
+    match state.engine.dispatch_message(&message) {
+        Ok(triggered) if !triggered.is_empty() => {
+            tracing::info!(handles = ?triggered, "dispatched message to bots");
+        }
+        Ok(_) => {}
+        Err(error) => tracing::error!(%error, "failed to dispatch message"),
+    }
     state.notify();
     Ok(Json(message))
+}
+
+async fn run_demo(AxumState(state): AxumState<AppState>) -> ApiResult<serde_json::Value> {
+    let message = state.engine.start_demo()?;
+    Ok(Json(json!({
+        "ok": true,
+        "message": message,
+    })))
+}
+
+#[derive(Debug, Deserialize)]
+struct RunsQuery {
+    #[serde(default)]
+    limit: Option<usize>,
+}
+
+async fn list_runs(
+    AxumState(state): AxumState<AppState>,
+    Query(query): Query<RunsQuery>,
+) -> ApiResult<Vec<Run>> {
+    let snapshot = state.store.snapshot()?;
+    let limit = query.limit.unwrap_or(50).clamp(1, 200);
+    let mut runs = snapshot.runs;
+    runs.reverse();
+    runs.truncate(limit);
+    Ok(Json(runs))
+}
+
+async fn get_run(
+    AxumState(state): AxumState<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Run> {
+    let snapshot = state.store.snapshot()?;
+    let run = snapshot
+        .run(&id)
+        .cloned()
+        .ok_or_else(|| ApiError::not_found(format!("unknown run {id}")))?;
+    Ok(Json(run))
+}
+
+async fn list_approvals(AxumState(state): AxumState<AppState>) -> ApiResult<Vec<Approval>> {
+    let snapshot = state.store.snapshot()?;
+    let mut approvals = snapshot.approvals;
+    approvals.sort_by_key(|approval| {
+        (
+            approval.status != crate::model::ApprovalStatus::Pending,
+            std::cmp::Reverse(approval.created_at),
+        )
+    });
+    Ok(Json(approvals))
+}
+
+async fn approve(
+    AxumState(state): AxumState<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<serde_json::Value> {
+    resolve_approval_route(state, id, true).await
+}
+
+async fn reject(
+    AxumState(state): AxumState<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<serde_json::Value> {
+    resolve_approval_route(state, id, false).await
+}
+
+async fn resolve_approval_route(
+    state: AppState,
+    id: String,
+    approved: bool,
+) -> ApiResult<serde_json::Value> {
+    let user = state.store.snapshot()?.user_name;
+    let run_id = state
+        .engine
+        .mark_approval(&id, approved, &user)
+        .map_err(|error| {
+            let message = format!("{error:#}");
+            if message.contains("not found") {
+                ApiError::not_found(message)
+            } else if message.contains("already resolved") {
+                ApiError::conflict(message)
+            } else {
+                ApiError::from(error)
+            }
+        })?;
+    state.engine.spawn_run(run_id.clone());
+    Ok(Json(json!({
+        "ok": true,
+        "approved": approved,
+        "run_id": run_id,
+    })))
+}
+
+async fn list_outbox(
+    AxumState(state): AxumState<AppState>,
+) -> ApiResult<Vec<crate::model::OutboxItem>> {
+    let snapshot = state.store.snapshot()?;
+    Ok(Json(snapshot.outbox))
 }
