@@ -1,18 +1,25 @@
+use std::convert::Infallible;
 use std::sync::Arc;
 
 use axum::{
     Json, Router,
     extract::{Path, Query, State as AxumState},
     http::StatusCode,
-    response::{IntoResponse, Response},
-    routing::{get, post},
+    response::{
+        IntoResponse, Response,
+        sse::{Event, KeepAlive, Sse},
+    },
+    routing::{get, patch, post},
 };
+use futures_util::StreamExt;
 use serde::Deserialize;
 use serde_json::json;
 use tokio::sync::broadcast;
+use tokio_stream::wrappers::BroadcastStream;
 
 use crate::engine::Engine;
 use crate::model::{Approval, Bot, Learning, Message, Routine, Run, Workflow};
+use crate::sandbox::Workspace;
 use crate::store::Store;
 use crate::template::{TemplateRegistry, install_template};
 
@@ -48,6 +55,7 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/healthz", get(health))
         .route("/api/state", get(get_state))
+        .route("/api/events", get(events))
         .route("/api/demo/run", post(run_demo))
         .route("/api/templates", get(list_templates))
         .route(
@@ -56,11 +64,14 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/bots", get(list_bots))
         .route("/api/bots/{id}", get(get_bot))
+        .route("/api/bots/{id}/computer", get(list_computer))
+        .route("/api/bots/{id}/computer/file", get(read_computer_file))
         .route("/api/runs", get(list_runs))
         .route("/api/runs/{id}", get(get_run))
         .route("/api/workflows", get(list_workflows).post(create_workflow))
         .route("/api/workflows/{id}/run", post(run_workflow))
         .route("/api/routines", get(list_routines))
+        .route("/api/routines/{id}", patch(update_routine))
         .route("/api/routines/{id}/run", post(run_routine))
         .route("/api/learnings", get(list_learnings))
         .route("/api/learnings/{id}/approve", post(approve_learning))
@@ -145,6 +156,21 @@ async fn health(
     AxumState(state): AxumState<AppState>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     Ok(Json(state.store.health()?))
+}
+
+/// Push a lightweight refresh signal whenever the store changes. The client
+/// refetches `/api/state`; this keeps the UI live without duplicating the state
+/// shape in an event protocol.
+async fn events(
+    AxumState(state): AxumState<AppState>,
+) -> Sse<impl futures_util::Stream<Item = Result<Event, Infallible>>> {
+    let stream = BroadcastStream::new(state.tx.subscribe()).filter_map(|message| async move {
+        match message {
+            Ok(()) => Some(Ok(Event::default().event("refresh").data("{}"))),
+            Err(_) => None,
+        }
+    });
+    Sse::new(stream).keep_alive(KeepAlive::default())
 }
 
 async fn get_state(
@@ -280,6 +306,63 @@ async fn get_bot(
         "runs": runs,
         "workflows": workflows,
         "routines": routines,
+    })))
+}
+
+#[derive(Debug, Deserialize)]
+struct ComputerQuery {
+    #[serde(default)]
+    path: Option<String>,
+}
+
+async fn list_computer(
+    AxumState(state): AxumState<AppState>,
+    Path(id): Path<String>,
+    Query(query): Query<ComputerQuery>,
+) -> ApiResult<serde_json::Value> {
+    let snapshot = state.store.snapshot()?;
+    let bot = snapshot
+        .bot(&id)
+        .cloned()
+        .or_else(|| snapshot.bot_by_handle(&id).cloned())
+        .ok_or_else(|| ApiError::not_found(format!("unknown bot {id}")))?;
+    let path = query.path.unwrap_or_else(|| ".".to_owned());
+    let workspace = Workspace::new(state.store.computer_dir(&bot.id))?;
+    let entries = workspace
+        .list(&path)
+        .map_err(|error| ApiError::bad_request(format!("{error:#}")))?;
+    Ok(Json(json!({
+        "bot": bot.handle,
+        "path": path,
+        "entries": entries,
+    })))
+}
+
+#[derive(Debug, Deserialize)]
+struct FileQuery {
+    path: String,
+}
+
+async fn read_computer_file(
+    AxumState(state): AxumState<AppState>,
+    Path(id): Path<String>,
+    Query(query): Query<FileQuery>,
+) -> ApiResult<serde_json::Value> {
+    let snapshot = state.store.snapshot()?;
+    let bot = snapshot
+        .bot(&id)
+        .cloned()
+        .or_else(|| snapshot.bot_by_handle(&id).cloned())
+        .ok_or_else(|| ApiError::not_found(format!("unknown bot {id}")))?;
+    let workspace = Workspace::new(state.store.computer_dir(&bot.id))?;
+    let content = workspace
+        .read(&query.path)
+        .map_err(|error| ApiError::bad_request(format!("{error:#}")))?;
+    Ok(Json(json!({
+        "bot": bot.handle,
+        "path": query.path,
+        "bytes": content.len(),
+        "content": content,
     })))
 }
 
@@ -468,6 +551,29 @@ async fn run_workflow(
 async fn list_routines(AxumState(state): AxumState<AppState>) -> ApiResult<Vec<Routine>> {
     let snapshot = state.store.snapshot()?;
     Ok(Json(snapshot.routines))
+}
+
+#[derive(Debug, Deserialize)]
+struct UpdateRoutineRequest {
+    enabled: bool,
+}
+
+async fn update_routine(
+    AxumState(state): AxumState<AppState>,
+    Path(id): Path<String>,
+    Json(request): Json<UpdateRoutineRequest>,
+) -> ApiResult<Routine> {
+    let routine = state.store.update(|state| -> anyhow::Result<Routine> {
+        let routine = state
+            .routines
+            .iter_mut()
+            .find(|routine| routine.id == id)
+            .ok_or_else(|| anyhow::anyhow!("routine {id} not found"))?;
+        routine.enabled = request.enabled;
+        Ok(routine.clone())
+    })??;
+    state.notify();
+    Ok(Json(routine))
 }
 
 async fn run_routine(

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#12100e">
+  <title>Bricks — AI teammates with their own computers</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23e2603f'/%3E%3Cpath d='M18 16h17c9 0 14 4 14 11 0 4-2 7-6 9 5 1 8 5 8 10 0 8-6 12-16 12H18V16zm10 8v8h6c3 0 5-1 5-4s-2-4-5-4h-6zm0 16v10h7c4 0 6-2 6-5s-2-5-6-5h-7z' fill='%23fff8ef'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <div class="scrim" id="scrim" data-action="close-panels"></div>
+
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-mark">B</div>
+        <div class="brand-text">
+          <div class="brand-name">Bricks</div>
+          <div class="brand-sub">AI teammates</div>
+        </div>
+        <button class="icon-btn only-mobile" data-action="close-panels" aria-label="Close menu">×</button>
+      </div>
+
+      <button class="demo-cta" data-action="open-demo">
+        <span class="demo-spark">✦</span>
+        <span class="demo-cta-text">
+          <strong>Run the demo</strong>
+          <small>Chief delegates to two bots</small>
+        </span>
+        <span class="demo-arrow">→</span>
+      </button>
+
+      <nav class="channel-nav" id="channelNav" aria-label="Channels">
+        <div class="section-label">Workspace</div>
+        <div id="channelList"></div>
+      </nav>
+
+      <div class="sidebar-section">
+        <div class="section-label">
+          <span>Team</span>
+          <button class="mini-btn" data-action="open-templates" title="Install a template">+</button>
+        </div>
+        <div class="bot-list" id="botList"></div>
+      </div>
+
+      <div class="sidebar-foot" id="sidebarFoot"></div>
+    </aside>
+
+    <main class="main">
+      <header class="chat-head">
+        <button class="icon-btn only-mobile" data-action="open-sidebar" aria-label="Open menu">☰</button>
+        <div class="head-main">
+          <div class="head-line">
+            <h1 id="channelName">Loading…</h1>
+            <span class="head-purpose" id="channelPurpose"></span>
+          </div>
+          <div class="member-row" id="memberRow"></div>
+        </div>
+        <div class="head-actions">
+          <span class="live-pill" id="livePill"><i></i> Live</span>
+          <button class="btn btn-ghost only-mobile" data-action="toggle-ops">Review</button>
+          <button class="btn btn-ghost hide-small" data-action="open-demo">Guided demo</button>
+        </div>
+      </header>
+
+      <section class="messages" id="messageList" aria-live="polite">
+        <div class="loading-state">Connecting to the workspace…</div>
+      </section>
+
+      <div class="typing-bar" id="typingBar" hidden></div>
+
+      <footer class="composer-wrap">
+        <div class="mention-bar" id="mentionBar"></div>
+        <form class="composer" id="composer">
+          <textarea id="composerInput" rows="1" placeholder="Message the channel — use @ to bring in a bot"></textarea>
+          <button class="send-btn" type="submit" aria-label="Send message">
+            <span>Send</span>
+            <kbd>↵</kbd>
+          </button>
+        </form>
+        <div class="composer-hint">
+          Bots act only when mentioned. External actions pause for a human yes.
+        </div>
+      </footer>
+    </main>
+
+    <aside class="ops" id="ops">
+      <div class="ops-head">
+        <div class="tabs" id="opsTabs">
+          <button data-tab="review" class="active">Review</button>
+          <button data-tab="activity">Activity</button>
+          <button data-tab="team">Team</button>
+        </div>
+        <button class="icon-btn only-mobile" data-action="close-panels" aria-label="Close panel">×</button>
+      </div>
+      <div class="ops-body" id="opsBody"></div>
+    </aside>
+  </div>
+
+  <div id="modalRoot"></div>
+  <div class="toasts" id="toastRoot" aria-live="polite"></div>
+  <noscript><div class="noscript">Bricks needs JavaScript for the workspace UI. The API is still available.</div></noscript>
+  <script src="/app.js"></script>
+</body>
+</html>

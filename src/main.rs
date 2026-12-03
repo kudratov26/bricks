@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::Result;
-use axum::{Router, response::Html, routing::get};
+use axum::{Router, routing::get};
 use bricks::{AppState, Engine, Store, TemplateRegistry, config::Config, seed};
 use clap::{Parser, Subcommand};
 use tokio::sync::broadcast;
@@ -73,7 +73,9 @@ async fn main() -> Result<()> {
             bricks::scheduler::spawn(Arc::clone(&state.engine));
             let app = Router::new()
                 .merge(bricks::api::router(state))
-                .route("/", get(root))
+                .route("/", get(bricks::ui::index))
+                .route("/app.css", get(bricks::ui::css))
+                .route("/app.js", get(bricks::ui::js))
                 .layer(TraceLayer::new_for_http());
             let addr: SocketAddr = format!("{bind}:{port}").parse()?;
             let listener = tokio::net::TcpListener::bind(addr).await?;
@@ -116,28 +118,4 @@ fn init_workspace(
         );
     }
     Ok((Arc::new(store), Arc::new(registry)))
-}
-
-async fn root() -> Html<&'static str> {
-    Html(
-        r#"<!doctype html>
-<html lang="en">
-<head><meta charset="utf-8"><title>Bricks</title>
-<style>
-body{font-family:ui-sans-serif,system-ui,sans-serif;background:#11100e;color:#f4ede3;display:grid;place-items:center;min-height:100vh;margin:0}
-main{max-width:640px;padding:2rem}
-h1{font-size:2rem;margin:0 0 .5rem}code{background:#26221d;padding:.15rem .35rem;border-radius:4px}
-a{color:#f0a35e}
-</style></head>
-<body><main>
-<h1>Bricks</h1>
-<p>Self-hosted AI teammates with their own computers.</p>
-<p>The API is live. The web UI arrives in milestone 6.</p>
-<ul>
-<li><a href="/healthz">/healthz</a></li>
-<li><a href="/api/state">/api/state</a></li>
-<li><a href="/api/templates">/api/templates</a></li>
-</ul>
-</main></body></html>"#,
-    )
 }

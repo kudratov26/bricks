@@ -25,7 +25,7 @@ Milestones are committed individually:
 - [x] **M2** — Chat workspace, bots, persistent store
 - [x] **M3** — Agent runtime, per-bot computers, policy + approvals, delegation, providers
 - [x] **M4** — Routines, replayable workflows, reviewable memory
-- [ ] **M5** — Web UI and guided demo
+- [x] **M5** — Web UI and guided demo
 - [ ] **M6** — Documentation, container, final polish
 
 ## Quickstart
@@ -68,6 +68,30 @@ cargo run -- serve
   `POST /api/learnings/{id}/approve` and `/reject`.
 
 The scheduler checks routines every 15 seconds while the server is running.
+
+### Web UI
+
+Open <http://127.0.0.1:8787> after `cargo run -- serve`. The vanilla-JS,
+no-build-step UI (embedded in the binary, no CDNs) ships with:
+
+- a **Guided demo**: one click runs `POST /api/demo/run`, then walks you
+  through delegation, reports, approvals, and the local outbox live;
+- a three-column workspace: channels + team on the left, chat in the middle,
+  and an operations rail on the right with **Review** (approvals, learnings,
+  outbox), **Activity** (run traces, replayable workflows, routines), and
+  **Team** (bots);
+- **approval review** with tool arguments, approve/reject, and a jump to the
+  run trace; **learn review** for shared memory;
+- a **bot computer browser**: per-bot private workspaces with folder browsing
+  and file reading (`GET /api/bots/{id}/computer`, `/computer/file`);
+- **run traces**: full event timeline, tool calls, and *Save as workflow*;
+- **routine toggles** (`PATCH /api/routines/{id} {"enabled": true}`) and
+  *Run now*; **template install** from the catalog;
+- **live updates** via Server-Sent Events at `GET /api/events`, with polling
+  fallback;
+- responsive layout; everything rendered with escaped markdown-lite (no XSS);
+- a **local outbox** view — `email_send` is simulated, nothing leaves the
+  machine.
 
 ## Documentation
 

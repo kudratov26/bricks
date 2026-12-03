@@ -11,6 +11,7 @@ pub mod seed;
 pub mod store;
 pub mod template;
 pub mod tools;
+pub mod ui;
 
 pub use api::AppState;
 pub use engine::Engine;
