@@ -120,7 +120,10 @@ pub fn optional_usize(arguments: &Value, key: &str) -> Option<usize> {
 }
 
 pub fn optional_bool(arguments: &Value, key: &str, default: bool) -> bool {
-    arguments.get(key).and_then(Value::as_bool).unwrap_or(default)
+    arguments
+        .get(key)
+        .and_then(Value::as_bool)
+        .unwrap_or(default)
 }
 
 pub fn compact_json(value: &Value) -> String {
@@ -132,7 +135,7 @@ pub fn truncate_chars(input: &str, max: usize) -> String {
         return input.to_owned();
     }
     let mut out = input.chars().take(max).collect::<String>();
-    out.push_str("…");
+    out.push('…');
     out
 }
 
@@ -202,7 +205,10 @@ mod tests {
             parse_mentions("hey @Support and @invoice, cc @support@example.com"),
             vec!["support".to_owned(), "invoice".to_owned()]
         );
-        assert_eq!(parse_mentions("@chief-of-staff please"), vec!["chief-of-staff"]);
+        assert_eq!(
+            parse_mentions("@chief-of-staff please"),
+            vec!["chief-of-staff"]
+        );
     }
 
     #[test]

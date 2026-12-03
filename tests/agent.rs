@@ -61,10 +61,7 @@ impl Fixture {
     }
 }
 
-async fn wait_for(
-    fixture: &Fixture,
-    predicate: impl Fn(&State) -> bool,
-) -> anyhow::Result<State> {
+async fn wait_for(fixture: &Fixture, predicate: impl Fn(&State) -> bool) -> anyhow::Result<State> {
     for _ in 0..400 {
         let state = fixture.store.snapshot()?;
         if predicate(&state) {
@@ -115,7 +112,12 @@ async fn support_run_uses_computer_and_pauses_for_email_approval() -> anyhow::Re
             .iter()
             .any(|message| message.run_id.as_deref() == Some(run_id.as_str()))
     );
-    assert!(run.result.as_deref().unwrap_or_default().contains("Support triage"));
+    assert!(
+        run.result
+            .as_deref()
+            .unwrap_or_default()
+            .contains("Support triage")
+    );
     Ok(())
 }
 
@@ -174,8 +176,19 @@ async fn demo_delegates_to_two_specialists_and_collects_approvals() -> anyhow::R
                 .is_some_and(|bot| bot.handle == "chief")
         })
         .unwrap();
-    assert!(chief_run.events.iter().any(|event| event.kind == "tool_result"));
-    assert!(chief_run.result.as_deref().unwrap_or_default().contains("@support"));
+    assert!(
+        chief_run
+            .events
+            .iter()
+            .any(|event| event.kind == "tool_result")
+    );
+    assert!(
+        chief_run
+            .result
+            .as_deref()
+            .unwrap_or_default()
+            .contains("@support")
+    );
 
     let pending = state
         .approvals

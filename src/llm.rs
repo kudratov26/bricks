@@ -176,6 +176,7 @@ impl LlmProvider for MockProvider {
         let writes = call_count(&request, "computer_write");
         let emails = call_count(&request, "email_send");
         let searches = call_count(&request, "memory_search");
+        let saves = call_count(&request, "memory_save");
         let delegates = call_count(&request, "delegate");
 
         match request.bot.handle.as_str() {
@@ -250,7 +251,7 @@ impl LlmProvider for MockProvider {
                     ));
                 }
                 Ok(final_text(
-                    "Invoice batch checked.\n\n- INV-2081 Northwind Studio: **match**.\n- INV-2082 Helios Freight: **match**.\n- INV-2083 Marlow & Co: **hold**, $500 above PO-773.\n\nFull report: `reports/invoice_match.md`. The finance summary is waiting in the local outbox/approvals."
+                    "Invoice batch checked.\n\n- INV-2081 Northwind Studio: **match**.\n- INV-2082 Helios Freight: **match**.\n- INV-2083 Marlow & Co: **hold**, $500 above PO-773.\n\nFull report: `reports/invoice_match.md`. The finance summary is waiting in the local outbox/approvals.",
                 ))
             }
             "sales" => {
@@ -280,7 +281,7 @@ impl LlmProvider for MockProvider {
                     ));
                 }
                 Ok(final_text(
-                    "Renewal review is ready.\n\n- **Helios** is the risk: fix the billing issue before Dec 18.\n- **Northwind** is the expansion story: lead with the second team.\n- **Marlow** needs a fresh onboarding for the new ops lead.\n- **Atlas** is a security-led conversation.\n\nDrafts: `reports/outreach_drafts.md`. The review email is staged for approval."
+                    "Renewal review is ready.\n\n- **Helios** is the risk: fix the billing issue before Dec 18.\n- **Northwind** is the expansion story: lead with the second team.\n- **Marlow** needs a fresh onboarding for the new ops lead.\n- **Atlas** is a security-led conversation.\n\nDrafts: `reports/outreach_drafts.md`. The review email is staged for approval.",
                 ))
             }
             "chief" => {
@@ -288,6 +289,15 @@ impl LlmProvider for MockProvider {
                     return Ok(call(
                         "memory_search",
                         json!({"query": "team priorities support invoice renewals"}),
+                    ));
+                }
+                if has_tool(&request, "memory_save") && saves == 0 {
+                    return Ok(call(
+                        "memory_save",
+                        json!({
+                            "text": "Thursday triage works best when the support queue and the invoice batch are read from the source files before any summary is written.",
+                            "shared": true
+                        }),
                     ));
                 }
                 if has_tool(&request, "delegate") && delegates == 0 {
@@ -311,9 +321,9 @@ impl LlmProvider for MockProvider {
                 let waiting = tool_output_contains(&request, "waiting for approval");
                 let email_queued = tool_output_contains(&request, "outbox");
                 let text = if waiting {
-                    "I looped in @support and @invoice. Both finished their first pass; their external emails are waiting in Approvals. Nothing else needs you right now.".to_owned()
+                    "I looped in @support and @invoice. Both finished their first pass; their external emails are waiting in Approvals, and I left one team learning for your review. Nothing else needs you right now.".to_owned()
                 } else if email_queued {
-                    "Support and invoice are complete. Triage is in reports/triage.md, invoice matching is in reports/invoice_match.md, and both summaries are in the local outbox.".to_owned()
+                    "Support and invoice are complete. Triage is in reports/triage.md, invoice matching is in reports/invoice_match.md, and both summaries are in the local outbox. I also left a team learning for your review.".to_owned()
                 } else {
                     "I checked the team notes and asked the specialists to take their queues. Support is triaging the queue; invoice is matching the batch and will flag the Marlow mismatch.".to_owned()
                 };
@@ -321,10 +331,7 @@ impl LlmProvider for MockProvider {
             }
             _ => {
                 if has_tool(&request, "memory_search") && searches == 0 {
-                    return Ok(call(
-                        "memory_search",
-                        json!({"query": request.bot.trigger}),
-                    ));
+                    return Ok(call("memory_search", json!({"query": request.bot.trigger})));
                 }
                 Ok(final_text(format!(
                     "I checked my memory and the recent conversation for “{}”.\n\nThis workspace is running the built-in demo planner, so I can exercise tools, files, approvals, and delegation but not open-ended reasoning. Set `BRICKS_LLM=openai` with an API key for a real model.",
@@ -423,18 +430,20 @@ impl LlmProvider for OpenAiProvider {
             body["temperature"] = json!(temperature);
         }
         if !request.tools.is_empty() {
-            body["tools"] = json!(request
-                .tools
-                .iter()
-                .map(|tool| json!({
-                    "type": "function",
-                    "function": {
-                        "name": tool.name,
-                        "description": tool.description,
-                        "parameters": tool.parameters,
-                    }
-                }))
-                .collect::<Vec<_>>());
+            body["tools"] = json!(
+                request
+                    .tools
+                    .iter()
+                    .map(|tool| json!({
+                        "type": "function",
+                        "function": {
+                            "name": tool.name,
+                            "description": tool.description,
+                            "parameters": tool.parameters,
+                        }
+                    }))
+                    .collect::<Vec<_>>()
+            );
             body["tool_choice"] = json!("auto");
         }
 
@@ -449,10 +458,7 @@ impl LlmProvider for OpenAiProvider {
         let status = response.status();
         let raw = response.text().await?;
         if !status.is_success() {
-            bail!(
-                "LLM API returned {status}: {}",
-                truncate_chars(&raw, 600)
-            );
+            bail!("LLM API returned {status}: {}", truncate_chars(&raw, 600));
         }
         let value: Value = serde_json::from_str(&raw).context("parse LLM response")?;
         let message = value

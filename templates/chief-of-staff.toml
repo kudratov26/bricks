@@ -82,3 +82,18 @@ content = """# Today — 2026-12-03
 [[files]]
 path = "reports/.keep"
 content = ""
+
+[[routines]]
+name = "Daily huddle prep"
+schedule = "daily 08:30 weekdays"
+channel = "general"
+prompt = "Prepare the daily huddle: the top three priorities, what is blocked, and which specialist owns each item."
+enabled = false
+
+[[workflows]]
+name = "Morning handoff"
+description = "Delegate queue triage and invoice matching to the specialists."
+steps = [
+  { tool = "delegate", args = { bot = "support", task = "Triage the support queue in inbox/support_queue.md. Produce reports/triage.md and queue the summary email for my approval." } },
+  { tool = "delegate", args = { bot = "invoice", task = "Check the invoice batch against the purchase orders. Produce reports/invoice_match.md and queue the payment summary for my approval." } },
+]

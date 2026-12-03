@@ -101,3 +101,17 @@ content = """# Queue history
 - Nov 27: 12 tickets, 2 escalations, top issue "export stuck".
 - Nov 28: 9 tickets, 1 escalation, top issue "duplicate charge".
 """
+
+[[routines]]
+name = "Morning queue sweep"
+schedule = "daily 08:00 weekdays"
+channel = "support"
+prompt = "Sweep the support queue, refresh reports/triage.md, and queue the summary email for human approval."
+enabled = false
+
+[[routines]]
+name = "Friday queue retro"
+schedule = "daily 15:00 fri"
+channel = "support"
+prompt = "Prepare the weekly support retro: counts by severity, the top repeated question, and next week's owners."
+enabled = false

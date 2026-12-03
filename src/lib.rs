@@ -5,6 +5,8 @@ pub mod llm;
 pub mod model;
 pub mod policy;
 pub mod sandbox;
+pub mod schedule;
+pub mod scheduler;
 pub mod seed;
 pub mod store;
 pub mod template;

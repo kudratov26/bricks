@@ -76,7 +76,9 @@ impl Workspace {
                 Component::Normal(part) => clean.push(part),
                 Component::CurDir => {}
                 Component::ParentDir => bail!("'..' is not allowed"),
-                Component::RootDir | Component::Prefix(_) => bail!("absolute paths are not allowed"),
+                Component::RootDir | Component::Prefix(_) => {
+                    bail!("absolute paths are not allowed")
+                }
             }
         }
         if clean.as_os_str().is_empty() {
@@ -166,7 +168,10 @@ impl Workspace {
 
     pub fn write(&self, path: &str, content: &str) -> Result<usize> {
         if content.len() > MAX_WRITE_BYTES {
-            bail!("content is too large ({} bytes); limit is {MAX_WRITE_BYTES}", content.len());
+            bail!(
+                "content is too large ({} bytes); limit is {MAX_WRITE_BYTES}",
+                content.len()
+            );
         }
         let file = self.resolve(path)?;
         if file == self.root {
@@ -227,10 +232,12 @@ pub fn check_command(command_line: &str, allowlist: &[String]) -> Result<ParsedC
     if command_line.len() > 2000 {
         bail!("command is too long");
     }
-    if command_line
-        .chars()
-        .any(|ch| matches!(ch, ';' | '|' | '&' | '$' | '>' | '<' | '`' | '\n' | '\r' | '\0'))
-    {
+    if command_line.chars().any(|ch| {
+        matches!(
+            ch,
+            ';' | '|' | '&' | '$' | '>' | '<' | '`' | '\n' | '\r' | '\0'
+        )
+    }) {
         bail!("shell metacharacters are not allowed");
     }
     let parts = shell_words::split(command_line).context("parse command")?;

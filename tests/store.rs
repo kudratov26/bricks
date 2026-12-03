@@ -52,7 +52,11 @@ fn templates_parse_and_validate() -> anyhow::Result<()> {
     assert_eq!(registry.list().len(), 4);
     for template in registry.list() {
         assert!(bricks::template::is_valid_handle(&template.handle));
-        assert!(!template.tools.is_empty(), "{} has no tools", template.handle);
+        assert!(
+            !template.tools.is_empty(),
+            "{} has no tools",
+            template.handle
+        );
         assert!(!template.instructions.is_empty());
     }
     Ok(())

@@ -11,9 +11,9 @@ use tokio::sync::broadcast;
 use crate::config::Config;
 use crate::llm::{LlmBot, LlmProvider, LlmRequest};
 use crate::model::{
-    Approval, ApprovalStatus, Author, Bot, Channel, ChatMessage, Decision, Learning, MemoryItem,
-    MemoryKind, Message, OutboxItem, OutboxStatus, Run, RunMode, RunStatus, State, ToolCall,
-    new_id,
+    Approval, ApprovalStatus, Author, Bot, Channel, ChatMessage, Decision, Learning,
+    LearningStatus, MemoryItem, MemoryKind, Message, OutboxItem, OutboxStatus, Run, RunMode,
+    RunStatus, State, ToolCall, Workflow, new_id,
 };
 use crate::policy;
 use crate::sandbox::Workspace;
@@ -177,6 +177,189 @@ impl Engine {
         self.store.update(|state| state.demo_runs += 1)?;
         self.dispatch_message(&message)?;
         Ok(message)
+    }
+
+    pub fn start_routine(self: &Arc<Self>, routine_id: &str) -> Result<Run> {
+        let state = self.store.snapshot()?;
+        let routine = state
+            .routines
+            .iter()
+            .find(|routine| routine.id == routine_id)
+            .cloned()
+            .ok_or_else(|| anyhow!("routine {routine_id} not found"))?;
+        let bot = state
+            .bot(&routine.bot_id)
+            .cloned()
+            .ok_or_else(|| anyhow!("bot for routine {routine_id} not found"))?;
+        if !bot.enabled {
+            bail!("bot @{} is disabled", bot.handle);
+        }
+        self.store.update(|state| {
+            if let Some(target) = state
+                .routines
+                .iter_mut()
+                .find(|target| target.id == routine_id)
+            {
+                target.last_run_at = Some(Utc::now());
+            }
+        })?;
+        self.notify();
+        self.start_agent_run(
+            &routine.bot_id,
+            &routine.channel_id,
+            None,
+            format!("Routine: {}\n\n{}", routine.name, routine.prompt),
+        )
+    }
+
+    /// Turn a completed run's tool calls into a replayable workflow. Chat and
+    /// memory calls are excluded because they are not part of the recipe.
+    pub fn save_workflow_from_run(
+        &self,
+        run_id: &str,
+        name: &str,
+        description: &str,
+    ) -> Result<Workflow> {
+        let name = name.trim();
+        if name.is_empty() || name.len() > 80 {
+            bail!("workflow name must be 1-80 characters");
+        }
+        let state = self.store.snapshot()?;
+        let run = state
+            .run(run_id)
+            .cloned()
+            .ok_or_else(|| anyhow!("run {run_id} not found"))?;
+        if state.bot(&run.bot_id).is_none() {
+            bail!("bot for run {run_id} not found");
+        }
+        let steps = run
+            .tool_calls
+            .iter()
+            .filter(|call| {
+                !matches!(
+                    call.name.as_str(),
+                    "chat_post" | "chat_history" | "memory_search" | "memory_save"
+                )
+            })
+            .map(|call| ToolCall::new(&call.name, call.arguments.clone()))
+            .collect::<Vec<_>>();
+        if steps.is_empty() {
+            bail!("run {run_id} has no replayable tool calls");
+        }
+        let workflow = Workflow {
+            id: new_id("wf"),
+            bot_id: run.bot_id,
+            name: name.to_owned(),
+            description: if description.trim().is_empty() {
+                format!("Recorded from run {run_id}")
+            } else {
+                description.trim().to_owned()
+            },
+            steps,
+            created_at: Utc::now(),
+            source_run_id: Some(run.id),
+        };
+        self.store
+            .update(|state| state.workflows.push(workflow.clone()))?;
+        self.notify();
+        Ok(workflow)
+    }
+
+    pub fn start_workflow_run(
+        self: &Arc<Self>,
+        workflow_id: &str,
+        channel_id: &str,
+        thread_id: Option<String>,
+    ) -> Result<Run> {
+        let state = self.store.snapshot()?;
+        let workflow = state
+            .workflows
+            .iter()
+            .find(|workflow| workflow.id == workflow_id)
+            .cloned()
+            .ok_or_else(|| anyhow!("workflow {workflow_id} not found"))?;
+        let bot = state
+            .bot(&workflow.bot_id)
+            .cloned()
+            .ok_or_else(|| anyhow!("bot for workflow {workflow_id} not found"))?;
+        if !bot.enabled {
+            bail!("bot @{} is disabled", bot.handle);
+        }
+        if state.channel(channel_id).is_none() {
+            bail!("channel {channel_id} not found");
+        }
+        let mut run = self.new_run(
+            &workflow.bot_id,
+            channel_id,
+            thread_id,
+            format!(
+                "Workflow: {} ({} step{})",
+                workflow.name,
+                workflow.steps.len(),
+                if workflow.steps.len() == 1 { "" } else { "s" }
+            ),
+            None,
+            0,
+        )?;
+        run.mode = RunMode::Workflow;
+        run.workflow_id = Some(workflow.id.clone());
+        run.pending = workflow.steps.clone();
+        run.pending_index = 0;
+        run.trace(
+            "workflow_loaded",
+            format!("Loaded workflow {}", workflow.name),
+            json!({"workflow_id": workflow.id, "steps": workflow.steps.len()}),
+        );
+        self.save_run(&run)?;
+        self.spawn_run(run.id.clone());
+        Ok(run)
+    }
+
+    pub fn approve_learning(&self, learning_id: &str, by: &str) -> Result<Learning> {
+        let learning = self.store.update(|state| -> Result<Learning> {
+            let learning = state
+                .learnings
+                .iter_mut()
+                .find(|learning| learning.id == learning_id)
+                .ok_or_else(|| anyhow!("learning {learning_id} not found"))?;
+            if learning.status != LearningStatus::Pending {
+                bail!("learning {learning_id} was already reviewed");
+            }
+            learning.status = LearningStatus::Approved;
+            learning.resolved_at = Some(Utc::now());
+            let approved = learning.clone();
+            if let Some(bot) = state.bots.iter_mut().find(|bot| bot.id == approved.bot_id) {
+                bot.memory.push(MemoryItem {
+                    id: new_id("mem"),
+                    text: approved.text.clone(),
+                    kind: MemoryKind::Learning,
+                    source: format!("learning {learning_id} approved by {by}"),
+                    created_at: Utc::now(),
+                    shared: true,
+                });
+            }
+            Ok(approved)
+        })??;
+        self.notify();
+        Ok(learning)
+    }
+
+    pub fn reject_learning(&self, learning_id: &str) -> Result<Learning> {
+        let learning = self.store.update(|state| -> Result<Learning> {
+            let learning = state
+                .learnings
+                .iter_mut()
+                .find(|learning| learning.id == learning_id)
+                .ok_or_else(|| anyhow!("learning {learning_id} not found"))?;
+            if learning.status != LearningStatus::Pending {
+                bail!("learning {learning_id} was already reviewed");
+            }
+            learning.status = LearningStatus::Rejected;
+            learning.resolved_at = Some(Utc::now());
+            Ok(learning.clone())
+        })??;
+        self.notify();
+        Ok(learning)
     }
 
     pub async fn advance_run(&self, run_id: &str) -> Result<()> {
@@ -358,10 +541,7 @@ impl Engine {
             run.pending.clear();
             run.pending_index = 0;
             if run.mode == RunMode::Workflow {
-                let summary = format!(
-                    "Workflow completed: {} tool step(s).",
-                    run.tool_calls.len()
-                );
+                let summary = format!("Workflow completed: {} tool step(s).", run.tool_calls.len());
                 self.finish_run(&mut run, &bot, summary)?;
                 return Ok(());
             }
@@ -448,7 +628,9 @@ impl Engine {
             }
             "computer_run" => {
                 let command = arg_str(&call.arguments, "command")?;
-                let output = workspace.run(command, &self.config.command_allowlist).await?;
+                let output = workspace
+                    .run(command, &self.config.command_allowlist)
+                    .await?;
                 Ok(serde_json::to_string_pretty(&output)?)
             }
             "memory_search" => {
@@ -461,7 +643,9 @@ impl Engine {
                 self.memory_save(bot, text, shared)
             }
             "chat_history" => {
-                let limit = optional_usize(&call.arguments, "limit").unwrap_or(12).clamp(1, 50);
+                let limit = optional_usize(&call.arguments, "limit")
+                    .unwrap_or(12)
+                    .clamp(1, 50);
                 self.chat_history(run, limit)
             }
             "chat_post" => {
@@ -519,7 +703,10 @@ impl Engine {
         };
         let score = |text: &str| {
             let lower = text.to_lowercase();
-            terms.iter().filter(|term| lower.contains(term.as_str())).count()
+            terms
+                .iter()
+                .filter(|term| lower.contains(term.as_str()))
+                .count()
         };
         let mut memories = latest_bot
             .memory
@@ -544,10 +731,7 @@ impl Engine {
         }
         let mut out = String::from("## Memory\n");
         for (_, memory) in memories.iter().take(6) {
-            out.push_str(&format!(
-                "- [{:?}] {}\n",
-                memory.kind, memory.text
-            ));
+            out.push_str(&format!("- [{:?}] {}\n", memory.kind, memory.text));
         }
         if messages.is_empty() {
             out.push_str("- (none)\n");
@@ -662,10 +846,7 @@ impl Engine {
             &format!("@{handle} — {task}"),
             Some(&run.id),
         )?;
-        let child_thread = run
-            .thread_id
-            .clone()
-            .or_else(|| Some(handoff.id.clone()));
+        let child_thread = run.thread_id.clone().or_else(|| Some(handoff.id.clone()));
         let child = self.new_run(
             &target_id,
             &run.channel_id,
@@ -906,8 +1087,7 @@ impl Engine {
             run_id: run_id.map(str::to_owned),
         };
         let stored = message.clone();
-        self.store
-            .update(|state| state.messages.push(stored))?;
+        self.store.update(|state| state.messages.push(stored))?;
         self.notify();
         Ok(message)
     }

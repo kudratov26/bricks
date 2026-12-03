@@ -85,3 +85,17 @@ content = """# Payment rules
 [[files]]
 path = "reports/.keep"
 content = ""
+
+[[routines]]
+name = "Invoice batch check"
+schedule = "daily 11:00 weekdays"
+channel = "finance"
+prompt = "Check the full invoice batch against purchase orders, refresh reports/invoice_match.md, and queue the payment summary for human approval."
+enabled = false
+
+[[routines]]
+name = "Month-end close prep"
+schedule = "daily 16:00 fri"
+channel = "finance"
+prompt = "Prepare the month-end close checklist and flag any invoice or PO that is still open."
+enabled = false

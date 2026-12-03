@@ -82,3 +82,10 @@ content = """# Outreach style
 [[files]]
 path = "reports/.keep"
 content = ""
+
+[[routines]]
+name = "Renewal risk scan"
+schedule = "daily 09:00 weekdays"
+channel = "sales"
+prompt = "Re-rank the December renewals by risk, refresh reports/outreach_drafts.md, and queue the review email for approval."
+enabled = false

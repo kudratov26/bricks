@@ -12,7 +12,7 @@ use serde_json::json;
 use tokio::sync::broadcast;
 
 use crate::engine::Engine;
-use crate::model::{Approval, Bot, Message, Run};
+use crate::model::{Approval, Bot, Learning, Message, Routine, Run, Workflow};
 use crate::store::Store;
 use crate::template::{TemplateRegistry, install_template};
 
@@ -50,11 +50,21 @@ pub fn router(state: AppState) -> Router {
         .route("/api/state", get(get_state))
         .route("/api/demo/run", post(run_demo))
         .route("/api/templates", get(list_templates))
-        .route("/api/templates/{handle}/install", post(install_template_route))
+        .route(
+            "/api/templates/{handle}/install",
+            post(install_template_route),
+        )
         .route("/api/bots", get(list_bots))
         .route("/api/bots/{id}", get(get_bot))
         .route("/api/runs", get(list_runs))
         .route("/api/runs/{id}", get(get_run))
+        .route("/api/workflows", get(list_workflows).post(create_workflow))
+        .route("/api/workflows/{id}/run", post(run_workflow))
+        .route("/api/routines", get(list_routines))
+        .route("/api/routines/{id}/run", post(run_routine))
+        .route("/api/learnings", get(list_learnings))
+        .route("/api/learnings/{id}/approve", post(approve_learning))
+        .route("/api/learnings/{id}/reject", post(reject_learning))
         .route("/api/approvals", get(list_approvals))
         .route("/api/approvals/{id}/approve", post(approve))
         .route("/api/approvals/{id}/reject", post(reject))
@@ -113,7 +123,27 @@ impl IntoResponse for ApiError {
 
 type ApiResult<T> = Result<Json<T>, ApiError>;
 
-async fn health(AxumState(state): AxumState<AppState>) -> Result<Json<serde_json::Value>, ApiError> {
+fn engine_error(error: anyhow::Error) -> ApiError {
+    let message = format!("{error:#}");
+    if message.contains("not found") {
+        ApiError::not_found(message)
+    } else if message.contains("already") {
+        ApiError::conflict(message)
+    } else if message.contains("must")
+        || message.contains("cannot")
+        || message.contains("empty")
+        || message.contains("disabled")
+        || message.contains("invalid")
+    {
+        ApiError::bad_request(message)
+    } else {
+        ApiError::from(error)
+    }
+}
+
+async fn health(
+    AxumState(state): AxumState<AppState>,
+) -> Result<Json<serde_json::Value>, ApiError> {
     Ok(Json(state.store.health()?))
 }
 
@@ -318,7 +348,9 @@ async fn post_message(
                 .messages
                 .iter()
                 .find(|message| message.id == root && message.channel_id == channel.id)
-                .ok_or_else(|| ApiError::bad_request("thread root does not exist in this channel"))?;
+                .ok_or_else(|| {
+                    ApiError::bad_request("thread root does not exist in this channel")
+                })?;
             Some(
                 root_message
                     .thread_id
@@ -369,16 +401,113 @@ async fn list_runs(
     Ok(Json(runs))
 }
 
-async fn get_run(
-    AxumState(state): AxumState<AppState>,
-    Path(id): Path<String>,
-) -> ApiResult<Run> {
+async fn get_run(AxumState(state): AxumState<AppState>, Path(id): Path<String>) -> ApiResult<Run> {
     let snapshot = state.store.snapshot()?;
     let run = snapshot
         .run(&id)
         .cloned()
         .ok_or_else(|| ApiError::not_found(format!("unknown run {id}")))?;
     Ok(Json(run))
+}
+
+async fn list_workflows(AxumState(state): AxumState<AppState>) -> ApiResult<Vec<Workflow>> {
+    let snapshot = state.store.snapshot()?;
+    Ok(Json(snapshot.workflows))
+}
+
+#[derive(Debug, Deserialize)]
+struct CreateWorkflowRequest {
+    run_id: String,
+    name: String,
+    #[serde(default)]
+    description: String,
+}
+
+async fn create_workflow(
+    AxumState(state): AxumState<AppState>,
+    Json(request): Json<CreateWorkflowRequest>,
+) -> ApiResult<Workflow> {
+    let workflow = state
+        .engine
+        .save_workflow_from_run(&request.run_id, &request.name, &request.description)
+        .map_err(engine_error)?;
+    Ok(Json(workflow))
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct RunWorkflowRequest {
+    #[serde(default)]
+    channel_id: Option<String>,
+    #[serde(default)]
+    thread_id: Option<String>,
+}
+
+async fn run_workflow(
+    AxumState(state): AxumState<AppState>,
+    Path(id): Path<String>,
+    Json(request): Json<RunWorkflowRequest>,
+) -> ApiResult<Run> {
+    let snapshot = state.store.snapshot()?;
+    let channel_id = match request.channel_id {
+        Some(channel_id) => channel_id,
+        None => snapshot
+            .channel_by_name("general")
+            .map(|channel| channel.id.clone())
+            .ok_or_else(|| ApiError::not_found("no general channel; pass channel_id"))?,
+    };
+    if snapshot.channel(&channel_id).is_none() {
+        return Err(ApiError::not_found(format!("unknown channel {channel_id}")));
+    }
+    let run = state
+        .engine
+        .start_workflow_run(&id, &channel_id, request.thread_id)
+        .map_err(engine_error)?;
+    Ok(Json(run))
+}
+
+async fn list_routines(AxumState(state): AxumState<AppState>) -> ApiResult<Vec<Routine>> {
+    let snapshot = state.store.snapshot()?;
+    Ok(Json(snapshot.routines))
+}
+
+async fn run_routine(
+    AxumState(state): AxumState<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Run> {
+    let run = state.engine.start_routine(&id).map_err(engine_error)?;
+    Ok(Json(run))
+}
+
+async fn list_learnings(AxumState(state): AxumState<AppState>) -> ApiResult<Vec<Learning>> {
+    let snapshot = state.store.snapshot()?;
+    let mut learnings = snapshot.learnings;
+    learnings.sort_by_key(|learning| {
+        (
+            learning.status != crate::model::LearningStatus::Pending,
+            std::cmp::Reverse(learning.created_at),
+        )
+    });
+    Ok(Json(learnings))
+}
+
+async fn approve_learning(
+    AxumState(state): AxumState<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Learning> {
+    let user = state.store.snapshot()?.user_name;
+    let learning = state
+        .engine
+        .approve_learning(&id, &user)
+        .map_err(engine_error)?;
+    Ok(Json(learning))
+}
+
+async fn reject_learning(
+    AxumState(state): AxumState<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Learning> {
+    let learning = state.engine.reject_learning(&id).map_err(engine_error)?;
+    Ok(Json(learning))
 }
 
 async fn list_approvals(AxumState(state): AxumState<AppState>) -> ApiResult<Vec<Approval>> {
@@ -416,16 +545,7 @@ async fn resolve_approval_route(
     let run_id = state
         .engine
         .mark_approval(&id, approved, &user)
-        .map_err(|error| {
-            let message = format!("{error:#}");
-            if message.contains("not found") {
-                ApiError::not_found(message)
-            } else if message.contains("already resolved") {
-                ApiError::conflict(message)
-            } else {
-                ApiError::from(error)
-            }
-        })?;
+        .map_err(engine_error)?;
     state.engine.spawn_run(run_id.clone());
     Ok(Json(json!({
         "ok": true,

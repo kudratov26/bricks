@@ -29,8 +29,7 @@ impl Store {
         } else {
             let raw = std::fs::read_to_string(&state_path)
                 .with_context(|| format!("read {}", state_path.display()))?;
-            serde_json::from_str(&raw)
-                .with_context(|| format!("parse {}", state_path.display()))?
+            serde_json::from_str(&raw).with_context(|| format!("parse {}", state_path.display()))?
         };
         let store = Self {
             data_dir,
@@ -87,8 +86,7 @@ impl Store {
     fn persist(&self, state: &State) -> Result<()> {
         let raw = serde_json::to_string_pretty(state)?;
         let tmp = self.state_path.with_extension("json.tmp");
-        std::fs::write(&tmp, raw)
-            .with_context(|| format!("write {}", tmp.display()))?;
+        std::fs::write(&tmp, raw).with_context(|| format!("write {}", tmp.display()))?;
         std::fs::rename(&tmp, &self.state_path)
             .with_context(|| format!("rename {}", tmp.display()))?;
         Ok(())

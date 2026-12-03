@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::model::{
     Bot, Decision, MemoryItem, MemoryKind, Policy, Routine, State, ToolCall, Workflow, new_id,
 };
+use crate::schedule::Schedule;
 use crate::store::Store;
 
 const SUPPORT_BOT: &str = include_str!("../templates/support-bot.toml");
@@ -80,6 +81,8 @@ pub struct TemplateRoutine {
     pub schedule: String,
     pub prompt: String,
     #[serde(default)]
+    pub channel: Option<String>,
+    #[serde(default)]
     pub enabled: bool,
 }
 
@@ -107,8 +110,8 @@ impl TemplateRegistry {
 
     /// Add or replace a template from TOML source.
     pub fn upsert_toml(&mut self, source: &str, source_name: &str) -> Result<()> {
-        let template: BotTemplate = toml::from_str(source)
-            .with_context(|| format!("parse template {source_name}"))?;
+        let template: BotTemplate =
+            toml::from_str(source).with_context(|| format!("parse template {source_name}"))?;
         validate_template(&template).with_context(|| format!("validate {source_name}"))?;
         if let Some(existing) = self
             .templates
@@ -150,6 +153,24 @@ pub fn validate_template(template: &BotTemplate) -> Result<()> {
         if workflow.name.trim().is_empty() {
             bail!("workflow in {} has no name", template.handle);
         }
+        if workflow.steps.is_empty() {
+            bail!("workflow {:?} has no steps", workflow.name);
+        }
+        for step in &workflow.steps {
+            if step.tool.trim().is_empty() {
+                bail!("workflow {:?} has a step with no tool", workflow.name);
+            }
+        }
+    }
+    for routine in &template.routines {
+        if routine.name.trim().is_empty() {
+            bail!("routine in {} has no name", template.handle);
+        }
+        if routine.prompt.trim().is_empty() {
+            bail!("routine {:?} has no prompt", routine.name);
+        }
+        Schedule::parse(&routine.schedule)
+            .with_context(|| format!("routine {:?} schedule", routine.name))?;
     }
     Ok(())
 }
@@ -260,20 +281,27 @@ pub fn install_template(
     }
 
     let mut new_routines = Vec::new();
-    if let Some(channel_id) = default_channel_id {
-        for routine in &template.routines {
-            new_routines.push(Routine {
-                id: new_id("rtn"),
-                bot_id: id.clone(),
-                channel_id: channel_id.to_owned(),
-                name: routine.name.clone(),
-                schedule: routine.schedule.clone(),
-                prompt: routine.prompt.clone(),
-                enabled: routine.enabled,
-                last_run_at: None,
-                created_at: now,
-            });
-        }
+    for routine in &template.routines {
+        let channel_id = routine
+            .channel
+            .as_deref()
+            .and_then(|name| existing.channel_by_name(name))
+            .map(|channel| channel.id.clone())
+            .or_else(|| default_channel_id.map(str::to_owned));
+        let Some(channel_id) = channel_id else {
+            continue;
+        };
+        new_routines.push(Routine {
+            id: new_id("rtn"),
+            bot_id: id.clone(),
+            channel_id,
+            name: routine.name.clone(),
+            schedule: routine.schedule.clone(),
+            prompt: routine.prompt.clone(),
+            enabled: routine.enabled,
+            last_run_at: None,
+            created_at: now,
+        });
     }
 
     store.update(|state: &mut State| {

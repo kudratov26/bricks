@@ -4,11 +4,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use axum::{Router, response::Html, routing::get};
-use bricks::{
-    AppState, Engine, Store, TemplateRegistry,
-    config::Config,
-    seed,
-};
+use bricks::{AppState, Engine, Store, TemplateRegistry, config::Config, seed};
 use clap::{Parser, Subcommand};
 use tokio::sync::broadcast;
 use tower_http::trace::TraceLayer;
@@ -71,14 +67,10 @@ async fn main() -> Result<()> {
             let config = Config::from_env()?;
             let llm = config.build_provider()?;
             let (tx, _) = broadcast::channel(128);
-            let engine = Arc::new(Engine::new(
-                Arc::clone(&store),
-                config,
-                llm,
-                tx.clone(),
-            ));
+            let engine = Arc::new(Engine::new(Arc::clone(&store), config, llm, tx.clone()));
             let provider = engine.provider_name().to_owned();
             let state = AppState::new(store, registry, tx, engine);
+            bricks::scheduler::spawn(Arc::clone(&state.engine));
             let app = Router::new()
                 .merge(bricks::api::router(state))
                 .route("/", get(root))

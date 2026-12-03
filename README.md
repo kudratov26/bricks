@@ -24,16 +24,50 @@ Milestones are committed individually:
 - [x] **M1** — Research dossier + Rust scaffold
 - [x] **M2** — Chat workspace, bots, persistent store
 - [x] **M3** — Agent runtime, per-bot computers, policy + approvals, delegation, providers
-- [ ] **M4** — Routines, workflows, reviewable memory
+- [x] **M4** — Routines, replayable workflows, reviewable memory
 - [ ] **M5** — Web UI and guided demo
 - [ ] **M6** — Documentation, container, final polish
 
 ## Quickstart
 
 ```bash
-# placeholder until M6
+cargo run -- serve --seed
+```
+
+Then open <http://127.0.0.1:8787> or drive the API:
+
+```bash
+# Run the cross-team demo (chief → support + invoice)
+curl -X POST http://127.0.0.1:8787/api/demo/run
+
+# See what is waiting on a human
+curl http://127.0.0.1:8787/api/approvals
+curl http://127.0.0.1:8787/api/learnings
+```
+
+The default `mock` provider is deterministic and offline. To use a real
+OpenAI-compatible model:
+
+```bash
+BRICKS_LLM=openai \
+BRICKS_API_KEY=... \
+BRICKS_BASE_URL=https://api.x.ai/v1 \
+BRICKS_MODEL=grok-4 \
 cargo run -- serve
 ```
+
+### Routines and workflows
+
+- Templates install routines with schedules such as `daily 08:00 weekdays`.
+  They start disabled; run one immediately with
+  `POST /api/routines/{id}/run`, or set `enabled = true` in the template.
+- Any run with tool calls can become a replayable workflow:
+  `POST /api/workflows` with `{"run_id": "...", "name": "Replay triage"}`.
+  Replay it with `POST /api/workflows/{id}/run`.
+- Shared bot learnings are proposals. Approve or reject them with
+  `POST /api/learnings/{id}/approve` and `/reject`.
+
+The scheduler checks routines every 15 seconds while the server is running.
 
 ## Documentation
 

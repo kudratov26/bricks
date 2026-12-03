@@ -60,10 +60,7 @@ pub fn seed(store: &Store, registry: &TemplateRegistry) -> Result<SeedReport> {
 
     // Install any template that is not already represented by a bot handle.
     for template in registry.list() {
-        let exists = store
-            .snapshot()?
-            .bot_by_handle(&template.handle)
-            .is_some();
+        let exists = store.snapshot()?.bot_by_handle(&template.handle).is_some();
         if !exists {
             install_template(store, template, general_id.as_deref())?;
             report.installed_bots += 1;
@@ -71,13 +68,14 @@ pub fn seed(store: &Store, registry: &TemplateRegistry) -> Result<SeedReport> {
     }
 
     let state = store.snapshot()?;
-    let bot_id = |handle: &str| -> Option<String> {
-        state
-            .bot_by_handle(handle)
-            .map(|bot| bot.id.clone())
-    };
+    let bot_id =
+        |handle: &str| -> Option<String> { state.bot_by_handle(handle).map(|bot| bot.id.clone()) };
 
-    let mut general_bots = state.bots.iter().map(|bot| bot.id.clone()).collect::<Vec<_>>();
+    let mut general_bots = state
+        .bots
+        .iter()
+        .map(|bot| bot.id.clone())
+        .collect::<Vec<_>>();
     general_bots.sort();
     let support_bots = ["support", "chief"]
         .iter()
