@@ -362,6 +362,7 @@
       approval_rejected: "close",
       run_completed: "check",
       run_failed: "alert",
+      workflow_loaded: "book",
     };
     return map[kind] || "clock";
   }
@@ -1691,6 +1692,54 @@
 
   // ----- run modal -----
 
+  // Duration for the summary header: the recorded value when present,
+  // otherwise the span between the start and finish stamps (legacy runs
+  // recorded the stamps before duration_ms existed).
+  function runDurationMs(run) {
+    if (run.duration_ms != null) return Number(run.duration_ms);
+    const start = new Date(run.started_at || "").getTime();
+    const finish = new Date(run.finished_at || "").getTime();
+    return Number.isFinite(start) && Number.isFinite(finish) && finish >= start
+      ? finish - start
+      : null;
+  }
+
+  function argumentValue(value) {
+    if (value == null) return "";
+    if (typeof value === "string") return clip(value, 600);
+    return clip(pretty(value), 600);
+  }
+
+  // Compact key/value rendering for a tool call's arguments. Returns ""
+  // for non-object arguments so the caller can fall back to raw JSON.
+  function toolArgumentsRows(args) {
+    if (!args || typeof args !== "object" || Array.isArray(args)) return "";
+    const entries = Object.entries(args);
+    if (!entries.length) return "";
+    return `<dl class="tool-args">${entries
+      .map(
+        ([key, value]) =>
+          `<dt>${esc(key)}</dt><dd>${esc(argumentValue(value))}</dd>`
+      )
+      .join("")}</dl>`;
+  }
+
+  // Tool failures come back as plain text ("ERROR: ..." from the engine's
+  // json_error helper, "DENIED: ..." for policy denials) or, occasionally,
+  // as a JSON payload carrying an error field.
+  function toolOutputIsError(output) {
+    const text = String(output ?? "").trim();
+    if (/^(ERROR|DENIED):/i.test(text)) return true;
+    try {
+      const parsed = JSON.parse(text);
+      return Boolean(
+        parsed && typeof parsed === "object" && !Array.isArray(parsed) && "error" in parsed
+      );
+    } catch {
+      return false;
+    }
+  }
+
   async function openRun(id) {
     openModal({ type: "run", id, loading: true });
     try {
@@ -1736,26 +1785,60 @@
     const promptTokens = Number(run.prompt_tokens || 0);
     const completionTokens = Number(run.completion_tokens || 0);
     const totalTokens = promptTokens + completionTokens;
-    const elapsed = run.duration_ms != null ? formatDuration(run.duration_ms) : "";
+    const durationMs = runDurationMs(run);
+    const elapsed =
+      durationMs != null
+        ? formatDuration(durationMs)
+        : ["completed", "failed", "cancelled"].includes(run.status)
+          ? "Not recorded"
+          : "In progress";
     const tokenSummary = totalTokens
-      ? `<div><dt>Tokens</dt><dd>${formatNumber(promptTokens)} + ${formatNumber(
+      ? `<div><dt>Tokens</dt><dd>${formatNumber(promptTokens)} prompt + ${formatNumber(
           completionTokens
-        )} (${formatNumber(totalTokens)})</dd></div>`
+        )} completion (${formatNumber(totalTokens)} total)</dd></div>`
       : "";
+    const finishedSummary = run.finished_at
+      ? `<div><dt>Finished</dt><dd>${esc(new Date(run.finished_at).toLocaleString())}</dd></div>`
+      : "";
+    // Match each tool call to its own tool_result event, in order. The
+    // first unconsumed result for the same tool (and, when available, the
+    // same arguments) wins, so repeated calls to one tool never all show
+    // the last call's output.
+    const toolResults = events.filter(
+      (event) => event.kind === "tool_result" && event.detail && event.detail.tool
+    );
+    const consumedResults = new Set();
+    function matchToolResult(call) {
+      const wanted = JSON.stringify(call.arguments || {});
+      let fallback = null;
+      for (const event of toolResults) {
+        if (consumedResults.has(event)) continue;
+        if (event.detail.tool !== call.name) continue;
+        if (JSON.stringify(event.detail.arguments || {}) === wanted) {
+          consumedResults.add(event);
+          return event;
+        }
+        if (!fallback) fallback = event;
+      }
+      if (fallback) consumedResults.add(fallback);
+      return fallback;
+    }
 
     return `<section ${dialogAttrs("wide")} data-modal="run">
       <header class="modal-head">
         ${botAvatar(bot, "large")}
         <div class="modal-head-main">
           <h2 id="modalTitle">${esc(bot?.name || "Run")} run</h2>
-          <p>${esc(run.id)} · ${esc(timeAgo(run.created_at))}</p>
+          <p>${esc(run.id)}${bot?.handle ? ` · @${esc(bot.handle)}` : ""} · ${esc(
+            timeAgo(run.created_at)
+          )}</p>
         </div>
         ${modalCloseButton()}
       </header>
       <div class="modal-body">
         <div class="run-hero">
           <div class="run-hero-main">
-            <h3>${esc(oneLine(run.trigger))}</h3>
+            <h3 title="${esc(run.trigger || "")}">${esc(oneLine(run.trigger))}</h3>
             <p>${esc(run.mode)} mode · ${toolCalls.length} tool call${
               toolCalls.length === 1 ? "" : "s"
             } · ${events.length} trace events</p>
@@ -1764,7 +1847,8 @@
         </div>
         <dl class="run-stats">
           <div><dt>Started</dt><dd>${esc(startedAt ? new Date(startedAt).toLocaleString() : "Not recorded")}</dd></div>
-          <div><dt>Elapsed</dt><dd>${esc(elapsed || "In progress")}</dd></div>
+          ${finishedSummary}
+          <div><dt>Elapsed</dt><dd>${esc(elapsed)}</dd></div>
           <div><dt>Steps</dt><dd>${run.steps}</dd></div>
           ${tokenSummary}
         </dl>
@@ -1773,23 +1857,20 @@
           toolCalls.length
             ? `<div class="detail-block"><h4>Tool calls</h4>${toolCalls
                 .map((call) => {
-                  const match = events
-                    .filter(
-                      (event) =>
-                        event.kind === "tool_result" &&
-                        event.detail &&
-                        event.detail.tool === call.name
-                    )
-                    .pop();
+                  const match = matchToolResult(call);
                   const output =
                     match && match.detail && match.detail.result != null
                       ? String(match.detail.result)
                       : "";
+                  const outputIsError = output ? toolOutputIsError(output) : false;
                   const callStatus = match
-                    ? "completed"
+                    ? outputIsError
+                      ? "failed"
+                      : "completed"
                     : run.status === "failed" || run.status === "cancelled"
                       ? "failed"
                       : run.status;
+                  const argRows = toolArgumentsRows(call.arguments);
                   const matchTime = match ? new Date(match.at).getTime() : NaN;
                   const callOffset =
                     Number.isFinite(matchTime) && Number.isFinite(baseTime)
@@ -1804,13 +1885,21 @@
                       </div>
                       ${statusPill(callStatus)}
                     </div>
-                    <details class="arguments-block">
-                      <summary>${icon("chevron-right", 14)} Arguments</summary>
-                      <pre class="code-block">${esc(pretty(call.arguments || {}))}</pre>
-                    </details>
+                    ${
+                      argRows
+                        ? `<div class="tool-args-block">${argRows}</div>`
+                        : `<details class="arguments-block"><summary>${icon(
+                            "chevron-right",
+                            14
+                          )} Arguments</summary><pre class="code-block">${esc(
+                            pretty(call.arguments || {})
+                          )}</pre></details>`
+                    }
                     ${
                       output
-                        ? `<div class="tool-output"><span class="card-label">Result</span><pre class="tool-result">${esc(
+                        ? `<div class="tool-output${outputIsError ? " is-error" : ""}"><span class="card-label">${
+                            outputIsError ? "Error" : "Result"
+                          }</span><pre class="tool-result">${esc(
                             clip(output, 4000)
                           )}</pre></div>`
                         : ""
@@ -1822,9 +1911,7 @@
         }
         <div class="detail-block">
           <h4>Trace</h4>
-          <div class="timeline">
-            ${events
-              .map((event) => {
+          ${events.length ? `<div class="timeline">${events.map((event) => {
                 const eventTime = new Date(event.at).getTime();
                 const offset = Number.isFinite(eventTime) && Number.isFinite(baseTime) ? Math.max(0, eventTime - baseTime) : null;
                 const isError =
@@ -1833,7 +1920,11 @@
                   event.kind.includes("denied") ||
                   event.kind.includes("rejected") ||
                   Boolean(event.detail && event.detail.error);
-                return `<div class="timeline-item ${esc(event.kind)}">
+                const hasDetail =
+                  event.detail != null &&
+                  event.detail !== "" &&
+                  !(typeof event.detail === "object" && !Object.keys(event.detail).length);
+                return `<div class="timeline-item ${esc(event.kind)}${isError ? " is-error" : ""}">
                   <span class="timeline-icon" aria-hidden="true">${icon(traceIcon(event.kind), 16)}</span>
                   <div class="timeline-main">
                     <div class="timeline-top">
@@ -1844,7 +1935,7 @@
                       }</span>
                     </div>
                     ${
-                      event.detail && Object.keys(event.detail).length
+                      hasDetail
                         ? `<details class="timeline-details" ${isError ? "open" : ""}><summary>${icon(
                             "chevron-right",
                             14
@@ -1855,9 +1946,7 @@
                     }
                   </div>
                 </div>`;
-              })
-              .join("")}
-          </div>
+              }).join("")}</div>` : emptyOps("No trace yet", "Trace events appear here while the run is in progress.", "history")}
         </div>
       </div>
       <footer class="modal-foot">

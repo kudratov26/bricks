@@ -468,3 +468,159 @@ fn activity_empty_states_use_primitive_without_guided_demo() {
         "the compact empty mark must be sized down for the ops rail"
     );
 }
+
+#[test]
+fn run_modal_summary_shows_timing_tokens_and_status() {
+    let modal = js_segment(
+        "function runModal()",
+        "// ----- templates and management modals -----",
+    );
+    for fragment in [
+        "botAvatar(bot,",
+        "statusPill(run.status)",
+        "oneLine(run.trigger)",
+        "run.started_at",
+        "run.finished_at",
+        "runDurationMs(run)",
+        "formatDuration(durationMs)",
+        "runDurationMs",
+        "prompt +",
+        "completion (",
+        "<dt>Steps</dt>",
+        "tokenSummary",
+    ] {
+        assert!(
+            modal.contains(fragment),
+            "runModal summary header must include {fragment}"
+        );
+    }
+
+    // Tokens render only when the run recorded any usage.
+    assert!(
+        modal.contains("totalTokens") && modal.contains("? `<div><dt>Tokens</dt>"),
+        "runModal must gate the token row on a non-zero total"
+    );
+
+    // Legacy runs without duration_ms derive elapsed from the stamps.
+    let helper = js_segment("function runDurationMs(run)", "function argumentValue");
+    for fragment in ["run.duration_ms", "run.started_at", "run.finished_at"] {
+        assert!(
+            helper.contains(fragment),
+            "runDurationMs must fall back to the start/finish stamps ({fragment})"
+        );
+    }
+
+    let stats = css_rule_block(APP_CSS, ".run-stats {");
+    assert!(
+        stats.contains("grid-template-columns: repeat(auto-fit"),
+        ".run-stats must lay the summary facts out in a responsive grid"
+    );
+    let row = css_rule_block(APP_CSS, ".run-stats dd {");
+    assert!(
+        row.contains("font-variant-numeric: tabular-nums"),
+        ".run-stats dd must render timing and token numbers tabular"
+    );
+}
+
+#[test]
+fn run_modal_timeline_uses_kind_icons_and_collapsible_details() {
+    let modal = js_segment(
+        "function runModal()",
+        "// ----- templates and management modals -----",
+    );
+    for fragment in [
+        "traceIcon(event.kind)",
+        "timeline-icon",
+        "timeline-item",
+        "formatDuration(offset)",
+        "pretty(event.detail)",
+        "No trace yet",
+    ] {
+        assert!(
+            modal.contains(fragment),
+            "runModal timeline must include {fragment}"
+        );
+    }
+    assert!(
+        APP_JS.contains("workflow_loaded"),
+        "trace icons must cover the workflow_loaded trace kind"
+    );
+    // Details stay collapsed except for error events, which open by default.
+    assert!(
+        modal.contains("isError ? \"open\" : \"\""),
+        "runModal must open timeline details only for error events"
+    );
+    assert!(
+        modal.contains("is-error"),
+        "runModal must mark error timeline items so the icon can tint"
+    );
+
+    let icon = css_rule_block(APP_CSS, ".timeline-icon {");
+    assert!(
+        icon.contains("border-radius: 50%") && icon.contains("flex: 0 0 28px"),
+        ".timeline-icon must be a fixed-size chip on the timeline rail"
+    );
+    let main = css_rule_block(APP_CSS, ".timeline-main {");
+    assert!(
+        main.contains("min-width: 0"),
+        ".timeline-main must shrink so timeline rows cannot overflow the modal"
+    );
+    let pre = css_rule_block(APP_CSS, ".timeline pre {");
+    assert!(
+        pre.contains("white-space: pre-wrap") && pre.contains("overflow-wrap: anywhere"),
+        ".timeline pre must wrap detail JSON instead of scrolling horizontally"
+    );
+}
+
+#[test]
+fn run_modal_tool_calls_match_results_in_order_with_error_labels() {
+    let modal = js_segment(
+        "function runModal()",
+        "// ----- templates and management modals -----",
+    );
+    for fragment in [
+        "humanTool(call.name)",
+        "matchToolResult(call)",
+        "consumedResults",
+        "toolArgumentsRows(call.arguments)",
+        "toolOutputIsError(output)",
+        "outputIsError ? \"Error\" : \"Result\"",
+        "save-workflow",
+        "card result-card",
+    ] {
+        assert!(
+            modal.contains(fragment),
+            "runModal tool calls must include {fragment}"
+        );
+    }
+
+    let helpers = js_segment("function toolArgumentsRows(args)", "async function openRun");
+    for fragment in ["Object.entries(args)", "ERROR|DENIED", "JSON.parse"] {
+        assert!(
+            helpers.contains(fragment),
+            "run modal tool helpers must include {fragment}"
+        );
+    }
+
+    let args = css_rule_block(APP_CSS, ".tool-args {");
+    assert!(
+        args.contains("grid-template-columns: minmax(84px, 180px) 1fr"),
+        ".tool-args must render arguments as a key/value grid"
+    );
+    let result = css_rule_block(APP_CSS, ".tool-result {");
+    assert!(
+        result.contains("white-space: pre-wrap") && result.contains("overflow-wrap: anywhere"),
+        ".tool-result must wrap tool output instead of scrolling horizontally"
+    );
+    let code = css_rule_block(APP_CSS, ".code-block {");
+    assert!(
+        code.contains("white-space: pre-wrap") && code.contains("overflow-wrap: anywhere"),
+        ".code-block must wrap pretty-printed JSON detail blocks"
+    );
+    let _ = css_rule_block(APP_CSS, ".card-label {");
+    let _ = css_rule_block(APP_CSS, ".result-body {");
+    assert!(
+        APP_CSS.contains(".tool-output.is-error .tool-result"),
+        "web/app.css must tint error tool output"
+    );
+}

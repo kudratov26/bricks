@@ -2043,6 +2043,7 @@ body.modal-open {
   font-size: var(--text-base);
   letter-spacing: var(--tracking-tight);
   line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .run-hero p {
@@ -2054,13 +2055,12 @@ body.modal-open {
 .timeline {
   position: relative;
   margin-top: 6px;
-  padding-left: 18px;
 }
 
 .timeline::before {
   content: "";
   position: absolute;
-  left: 5px;
+  left: 13px;
   top: 5px;
   bottom: 5px;
   width: 1px;
@@ -2069,10 +2069,14 @@ body.modal-open {
 
 .timeline-item {
   position: relative;
+  display: flex;
+  gap: 10px;
   margin-bottom: 13px;
 }
 
+/* The icon chip sits on the rail and replaces the plain dot. */
 .timeline-item::before {
+  display: none;
   content: "";
   position: absolute;
   left: -16px;
@@ -2106,6 +2110,7 @@ body.modal-open {
 .timeline-top {
   display: flex;
   align-items: baseline;
+  flex-wrap: wrap;
   gap: 7px;
 }
 
@@ -2151,6 +2156,8 @@ body.modal-open {
   color: var(--muted-2);
   max-height: 180px;
   overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .result-box {
@@ -2168,6 +2175,191 @@ body.modal-open {
   border-color: color-mix(in srgb, var(--red) 25%, transparent);
   color: var(--red);
   background: var(--red-dim);
+}
+
+/* run trace modal: summary stats, result card, tool calls, timeline */
+.run-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px 14px;
+  margin: 0 0 16px;
+  padding: 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.run-stats dt {
+  color: var(--muted-2);
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 650;
+}
+
+.run-stats dd {
+  margin: 2px 0 0;
+  color: var(--text);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.card-label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--muted-2);
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 650;
+}
+
+.result-card {
+  margin-bottom: 18px;
+}
+
+.result-body {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.result-body p {
+  margin: 0 0 8px;
+}
+
+.result-body p:last-child {
+  margin-bottom: 0;
+}
+
+.result-body pre {
+  margin: 8px 0;
+  background: var(--bg);
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  padding: 8px 9px;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+  max-height: 240px;
+}
+
+.code-block {
+  margin: 8px 0 0;
+  background: var(--bg);
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  padding: 8px 9px;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+  max-height: 220px;
+}
+
+.arguments-block {
+  margin-top: 8px;
+}
+
+.arguments-block summary,
+.timeline-details summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  list-style: none;
+}
+
+.arguments-block summary::-webkit-details-marker,
+.timeline-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.tool-args-block {
+  margin-top: 8px;
+}
+
+.tool-args {
+  display: grid;
+  grid-template-columns: minmax(84px, 180px) 1fr;
+  gap: 4px 10px;
+  margin: 0;
+  max-height: 180px;
+  overflow: auto;
+  font-size: 11px;
+}
+
+.tool-args dt {
+  font-family: var(--mono);
+  color: var(--muted-2);
+  overflow-wrap: anywhere;
+}
+
+.tool-args dd {
+  margin: 0;
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.tool-call {
+  overflow-wrap: anywhere;
+}
+
+.tool-output {
+  margin-top: 10px;
+}
+
+.tool-result {
+  margin: 0;
+  background: var(--bg);
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  padding: 8px 9px;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+  max-height: 240px;
+}
+
+.tool-output.is-error .tool-result {
+  color: var(--red);
+  background: var(--red-dim);
+  border-color: color-mix(in srgb, var(--red) 28%, transparent);
+}
+
+.timeline-icon {
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--panel-2);
+  color: var(--muted);
+}
+
+.timeline-item.is-error .timeline-icon {
+  color: var(--red);
+  border-color: color-mix(in srgb, var(--red) 35%, transparent);
+}
+
+.timeline-main {
+  flex: 1;
+  min-width: 0;
 }
 
 /* ---------- templates ---------- */
