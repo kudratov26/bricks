@@ -588,7 +588,11 @@
     const memberBots = (channel.bot_ids || []).map(botById).filter(Boolean);
     $("#memberRow").innerHTML = memberBots
       .map(
-        (bot) => `<button class="member-chip" data-action="open-bot" data-id="${esc(bot.id)}">
+        (bot) => `<button class="member-chip" data-action="open-bot" data-id="${esc(
+          bot.id
+        )}" title="${esc(bot.name)}${bot.title ? ` - ${esc(bot.title)}` : ""}" aria-label="Open ${esc(
+          bot.name
+        )}">
           <span class="mini-avatar">${esc(bot.avatar || initials(bot.name))}</span>
           @${esc(bot.handle)}
         </button>`
@@ -608,14 +612,20 @@
             : "working";
     const label =
       run.status === "completed"
-        ? "done"
+        ? "Done"
         : run.status === "waiting_approval"
-          ? "waiting"
-          : run.status === "failed" || run.status === "cancelled"
-            ? "failed"
-            : "working";
+          ? "Waiting"
+          : run.status === "failed"
+            ? "Failed"
+            : run.status === "cancelled"
+              ? "Cancelled"
+              : run.status === "queued"
+                ? "Queued"
+                : "Running";
     const chipIcon = kind === "done" ? "check" : kind === "failed" ? "alert" : kind === "waiting" ? "clock" : "refresh";
     const meta = [];
+    const latestCall = (run.tool_calls || []).at(-1);
+    if (latestCall?.name) meta.push(humanTool(latestCall.name));
     if (run.steps) meta.push(`${run.steps} step${run.steps === 1 ? "" : "s"}`);
     if (run.duration_ms != null) meta.push(formatDuration(run.duration_ms));
     return `<button class="run-chip run-chip-${kind}" data-action="open-run" data-id="${esc(
@@ -1724,14 +1734,24 @@
                     match && match.detail && match.detail.result != null
                       ? String(match.detail.result)
                       : "";
+                  const callStatus = match
+                    ? "completed"
+                    : run.status === "failed" || run.status === "cancelled"
+                      ? "failed"
+                      : run.status;
+                  const matchTime = match ? new Date(match.at).getTime() : NaN;
+                  const callOffset =
+                    Number.isFinite(matchTime) && Number.isFinite(baseTime)
+                      ? Math.max(0, matchTime - baseTime)
+                      : null;
                   return `<article class="card tool-call">
                     <div class="card-top">
                       <div class="card-title">${esc(humanTool(call.name))}
-                        <div class="card-sub"><code>${esc(call.name)}</code></div>
+                        <div class="card-sub"><code>${esc(call.name)}</code>${
+                          callOffset != null ? ` · +${esc(formatDuration(callOffset))}` : ""
+                        }</div>
                       </div>
-                      <span class="pill pill-${
-                        run.status === "completed" ? "green" : "neutral"
-                      }">${run.status === "completed" ? "Completed" : "Logged"}</span>
+                      ${statusPill(callStatus)}
                     </div>
                     <details class="arguments-block">
                       <summary>${icon("chevron-right", 14)} Arguments</summary>
