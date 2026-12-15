@@ -432,7 +432,7 @@
       if (!app.snapshot) {
         const list = $("#messageList");
         if (list) {
-          list.innerHTML = `<div class="empty-state error-state">
+          list.innerHTML = `<div class="empty-state error-state" role="alert">
             <div class="empty-mark">${icon("alert", 20)}</div>
             <h2>Could not load the workspace</h2>
             <p>${esc(error.message)}</p>
@@ -1418,6 +1418,12 @@
     return `class="${cls}" role="dialog" aria-modal="true" aria-labelledby="modalTitle" tabindex="-1"`;
   }
 
+  function loadingState(text) {
+    return `<div class="loading-state" role="status"><span class="loading-dot"></span><span class="loading-dot"></span><span class="loading-dot"></span><span class="sr-only">${esc(
+      text
+    )}</span></div>`;
+  }
+
   function modalShell(title, body) {
     return `<section ${dialogAttrs()} data-modal="shell">
       <header class="modal-head">
@@ -1458,7 +1464,7 @@
   function botModal() {
     const modal = app.modal;
     if (modal.loading) {
-      return modalShell("Bot", `<div class="loading-state">Loading the bot…</div>`);
+      return modalShell("Bot", loadingState("Loading the bot…"));
     }
     if (modal.error) {
       return modalShell("Bot", `<div class="result-box error" role="alert">${esc(modal.error)}</div>`);
@@ -1663,7 +1669,7 @@
 
   function runModal() {
     const modal = app.modal;
-    if (modal.loading) return modalShell("Run trace", `<div class="loading-state">Loading run…</div>`);
+    if (modal.loading) return modalShell("Run trace", loadingState("Loading run…"));
     if (modal.error || !modal.run) {
       return modalShell(
         "Run trace",
