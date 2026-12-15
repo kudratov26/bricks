@@ -1121,3 +1121,197 @@ fn safe_area_insets_guard_composer_drawers_and_toasts() {
         "the ops drawer must clear a landscape notch"
     );
 }
+
+#[test]
+fn modal_focus_trap_moves_focus_in_and_returns_it_on_close() {
+    // One helper path serves every modal opened via openModal: the opener
+    // is remembered only when no modal is open, closeModal hands focus
+    // back to it, and initialModalFocus prefers the first form field.
+    let modal = js_segment("function openModal(modal)", "function modalCloseButton()");
+    for fragment in [
+        "app.modalReturnFocus = document.activeElement",
+        "returnFocus.focus({ preventScroll: true })",
+        "function initialModalFocus(dialog)",
+        "input:not([disabled]), textarea:not([disabled]), select:not([disabled])",
+        "restoreFocusDescriptor(root, previousFocus)",
+    ] {
+        assert!(
+            modal.contains(fragment),
+            "the modal focus helpers must include {fragment} so opening moves focus inside the dialog and closing returns it to the opener"
+        );
+    }
+    let dialog = js_segment(
+        "function dialogAttrs(extraClass",
+        "function loadingState(text)",
+    );
+    for fragment in [
+        r#"role="dialog""#,
+        r#"aria-modal="true""#,
+        r#"aria-labelledby="modalTitle""#,
+    ] {
+        assert!(
+            dialog.contains(fragment),
+            "dialogAttrs must render {fragment} so every modal is an announced dialog"
+        );
+    }
+    // Escape closes the modal and Tab/Shift+Tab cycle inside it.
+    let keys = js_segment(r#"document.addEventListener("keydown""#, "function bind()");
+    for fragment in [
+        "if (app.modal)",
+        "closeModal();",
+        r#"event.key === "Tab""#,
+        "focusableIn(dialog)",
+        "first.focus({ preventScroll: true })",
+        "last.focus({ preventScroll: true })",
+    ] {
+        assert!(
+            keys.contains(fragment),
+            "the document keydown handler must include {fragment} so Escape closes the modal and Tab traps focus inside it"
+        );
+    }
+}
+
+#[test]
+fn ops_and_bot_tabs_use_roving_tabindex_with_arrow_keys() {
+    // Ops rail: roving tabindex plus aria-selected, arrow/Home/End moves.
+    let ops = js_segment("function renderOps()", "function setOpsTab");
+    for fragment in [
+        r#"button.setAttribute("aria-selected", String(active))"#,
+        "button.tabIndex = active ? 0 : -1",
+        "restoreFocusDescriptor(opsEl, focus)",
+    ] {
+        assert!(
+            ops.contains(fragment),
+            "renderOps must include {fragment} so the active ops tab is selected and tabbable while focus survives repaints"
+        );
+    }
+    let ops_keys = js_segment(
+        r##"const opsTabs = $("#opsTabs");"##,
+        "// Bot modal tabs follow",
+    );
+    for fragment in [
+        r#"event.key === "ArrowRight""#,
+        r#"event.key === "ArrowLeft""#,
+        r#"event.key === "Home""#,
+        r#"event.key === "End""#,
+        "setOpsTab(next, true)",
+    ] {
+        assert!(
+            ops_keys.contains(fragment),
+            "the ops tab keydown handler must include {fragment} so Left/Right/Home/End move between tabs with focus"
+        );
+    }
+    for fragment in [
+        r#"role="tablist""#,
+        r#"id="ops-tab-review""#,
+        r#"aria-controls="opsBody""#,
+    ] {
+        assert!(
+            INDEX_HTML.contains(fragment),
+            "web/index.html ops tabs must include {fragment} for the tablist pattern"
+        );
+    }
+
+    // Bot modal tabs use the same pattern inside the dialog.
+    let bot = js_segment("function botModal()", "function botProfile(bot)");
+    for fragment in [
+        r#"id="bot-tab-${tab}""#,
+        r#"aria-controls="bot-tabpanel""#,
+        r#"tabindex="${modal.tab === tab ? 0 : -1}""#,
+        r#"role="tabpanel""#,
+        r#"aria-labelledby="bot-tab-${"#,
+    ] {
+        assert!(
+            bot.contains(fragment),
+            "botModal tabs must include {fragment} so they follow the WAI-ARIA tabs pattern"
+        );
+    }
+    let bot_keys = js_segment(
+        "// Bot modal tabs follow",
+        r#"window.addEventListener("resize""#,
+    );
+    for fragment in [
+        ".modal-tabs [data-action='bot-tab']",
+        r#"event.key === "ArrowRight""#,
+        r#"event.key === "ArrowLeft""#,
+        "#bot-tab-${next}",
+    ] {
+        assert!(
+            bot_keys.contains(fragment),
+            "the delegated bot-tab keydown handler must include {fragment} so arrow keys switch bot sections and move focus"
+        );
+    }
+}
+
+#[test]
+fn mention_autocomplete_and_list_rows_are_keyboard_operable() {
+    // Mention popup: arrows move the active row, Enter selects, Escape
+    // dismisses, and the input announces the active row.
+    let keys = js_segment(r#"input.addEventListener("keydown""#, "const opsTabs");
+    for fragment in [
+        r#"event.key === "ArrowDown""#,
+        r#"event.key === "ArrowUp""#,
+        "selectMention(app.mention.index)",
+        "closeMentionPopover()",
+    ] {
+        assert!(
+            keys.contains(fragment),
+            "the composer keydown handler must include {fragment} so the mention popup is fully keyboard operable"
+        );
+    }
+    let popover = js_segment("function renderMentionPopover()", "function selectMention");
+    for fragment in [
+        r#"input.setAttribute("aria-activedescendant", activeId)"#,
+        r#"aria-selected="${active}""#,
+        r#"tabindex="-1""#,
+    ] {
+        assert!(
+            popover.contains(fragment),
+            "renderMentionPopover must include {fragment} so the active suggestion is announced without entering the tab order"
+        );
+    }
+
+    // Channel and teammate rows are native buttons (Enter/Space activate
+    // them for free) and every rebuilt list restores focus after a repaint.
+    let sidebar = js_segment("function renderSidebar()", "function renderSidebarFooter()");
+    for fragment in [
+        r#"<button class="channel-item"#,
+        r#"data-action="select-channel""#,
+        r#"<button class="bot-list-item"#,
+        "restoreFocusDescriptor(sidebar, focus)",
+    ] {
+        assert!(
+            sidebar.contains(fragment),
+            "renderSidebar must include {fragment} so rows stay keyboard operable and keep focus across re-renders"
+        );
+    }
+    for fragment in [
+        "restoreFocusDescriptor(opsEl, focus)",
+        "restoreFocusDescriptor(memberRow, memberFocus)",
+        "restoreFocusDescriptor(actions, actionsFocus)",
+        "restoreFocusDescriptor(bar, mentionFocus)",
+    ] {
+        assert!(
+            APP_JS.contains(fragment),
+            "web/app.js must include {fragment} so focus survives ops, header, team-action and mention-bar repaints"
+        );
+    }
+    // The shared descriptor also captures element ids and handles, so
+    // form fields and mention buttons restore to the same control, and a
+    // vanished row falls back to a same-action neighbour.
+    let helpers = js_segment(
+        "function focusDescriptor(container)",
+        "// ---------- api ----------",
+    );
+    for fragment in [
+        "elementId: active.id",
+        "handle: active.dataset.handle",
+        "document.getElementById(descriptor.elementId)",
+        "neighbour",
+    ] {
+        assert!(
+            helpers.contains(fragment),
+            "the focus helpers must include {fragment} so re-renders restore focus to the same control or a sensible neighbour"
+        );
+    }
+}

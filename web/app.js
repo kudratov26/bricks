@@ -377,18 +377,43 @@
       action: active.dataset.action || "",
       id: active.dataset.id || "",
       tab: active.dataset.tab || "",
+      handle: active.dataset.handle || "",
+      // Form fields (modal inputs, the team switch) carry no data-action;
+      // their element id is what lets a re-render hand focus back to the
+      // field the user was typing in instead of dropping it to <body>.
+      elementId: active.id || "",
     };
   }
 
+  // Returns true when focus landed somewhere inside the container, so
+  // callers (the modal renderer) can fall back instead of dropping focus
+  // to <body> when the element that held it was rebuilt away.
   function restoreFocusDescriptor(container, descriptor) {
-    if (!descriptor) return;
-    const matches = $$("[data-action]", container).filter((element) => {
-      if ((element.dataset.action || "") !== descriptor.action) return false;
-      if (descriptor.id && (element.dataset.id || "") !== descriptor.id) return false;
-      if (descriptor.tab && (element.dataset.tab || "") !== descriptor.tab) return false;
-      return true;
-    });
-    if (matches[0]) matches[0].focus({ preventScroll: true });
+    if (!descriptor || !container) return false;
+    if (descriptor.elementId) {
+      const byId = document.getElementById(descriptor.elementId);
+      if (byId && container.contains(byId)) {
+        byId.focus({ preventScroll: true });
+        return true;
+      }
+    }
+    const candidates = $$("[data-action]", container);
+    const exact = candidates.filter(
+      (element) =>
+        (element.dataset.action || "") === descriptor.action &&
+        (!descriptor.id || (element.dataset.id || "") === descriptor.id) &&
+        (!descriptor.tab || (element.dataset.tab || "") === descriptor.tab) &&
+        (!descriptor.handle || (element.dataset.handle || "") === descriptor.handle)
+    );
+    // The exact row is gone (deleted channel, dismissed approval): land
+    // on the next row with the same action instead of <body>.
+    const neighbour = descriptor.action
+      ? candidates.filter((element) => (element.dataset.action || "") === descriptor.action)
+      : [];
+    const target = exact[0] || neighbour[0] || null;
+    if (!target) return false;
+    target.focus({ preventScroll: true });
+    return true;
   }
 
   // ---------- api ----------
@@ -563,6 +588,7 @@
 
     const actions = $("#teamActions");
     if (!actions) return;
+    const actionsFocus = focusDescriptor(actions);
     if (!current) {
       actions.innerHTML = `<button class="btn btn-sm btn-secondary w-full" data-action="create-team">${icon(
         "team"
@@ -575,6 +601,7 @@
           "trash"
         )} Delete team</button>`;
     }
+    restoreFocusDescriptor(actions, actionsFocus);
   }
 
   // With no channel selected (empty workspace or a team with no channels)
@@ -612,7 +639,9 @@
     $("#channelName").textContent = `#${channel.name}`;
     $("#channelPurpose").textContent = channel.purpose || "";
     const memberBots = (channel.bot_ids || []).map(botById).filter(Boolean);
-    $("#memberRow").innerHTML = memberBots
+    const memberRow = $("#memberRow");
+    const memberFocus = memberRow ? focusDescriptor(memberRow) : null;
+    memberRow.innerHTML = memberBots
       .map(
         (bot) => `<button class="member-chip" data-action="open-bot" data-id="${esc(
           bot.id
@@ -624,6 +653,7 @@
         </button>`
       )
       .join("");
+    if (memberRow) restoreFocusDescriptor(memberRow, memberFocus);
   }
 
   function runChip(run) {
@@ -883,6 +913,7 @@
     }
     let channelBots = (channel.bot_ids || []).map(botById).filter(Boolean);
     if (!channelBots.length) channelBots = bots();
+    const mentionFocus = focusDescriptor(bar);
     bar.innerHTML =
       `<span class="mention-label">Mention</span>` +
       channelBots
@@ -894,6 +925,7 @@
           )}</span>@${esc(bot.handle)}</button>`
         )
         .join("");
+    restoreFocusDescriptor(bar, mentionFocus);
     updateMentionPopover();
   }
 
@@ -963,7 +995,9 @@
           bot.title && bot.title !== bot.name
             ? `${bot.name} · ${bot.title}`
             : bot.title || bot.name;
-        return `<button type="button" role="option" id="mention-option-${index}" class="mention-option ${
+        // tabindex="-1": the input owns focus and aria-activedescendant
+        // names the active row, so options stay out of the tab order.
+        return `<button type="button" role="option" id="mention-option-${index}" tabindex="-1" class="mention-option ${
           active ? "active" : ""
         }" aria-selected="${active}" data-action="select-mention" data-index="${index}">
           <span class="mini-avatar">${esc(bot.avatar || initials(bot.name))}</span>
@@ -1002,6 +1036,11 @@
   function renderOps() {
     const tab = app.opsTab;
     const pending = pendingApprovals().length;
+    // The rail body is rebuilt wholesale on every refresh; remember which
+    // control held focus (tab button or a card action) so the repaint
+    // hands it back instead of dropping keyboard users to <body>.
+    const opsEl = $("#ops");
+    const focus = opsEl ? focusDescriptor(opsEl) : null;
     const labels = { review: "Review", activity: "Activity", team: "Team" };
     $$("#opsTabs [data-tab]").forEach((button) => {
       const active = button.dataset.tab === tab;
@@ -1020,6 +1059,7 @@
     if (tab === "activity") body.innerHTML = renderActivity();
     else if (tab === "team") body.innerHTML = renderTeam();
     else body.innerHTML = renderReview();
+    if (opsEl) restoreFocusDescriptor(opsEl, focus);
   }
 
   function setOpsTab(tab, moveFocus = false) {
@@ -1515,6 +1555,18 @@
     ).filter((element) => element.offsetParent !== null || element === document.activeElement);
   }
 
+  // First form field wins on open so create/edit modals land on the input
+  // the user came to type in; the header close button (the first focusable
+  // in DOM order) is only the fallback for field-less dialogs.
+  function initialModalFocus(dialog) {
+    const field = $(
+      "input:not([disabled]), textarea:not([disabled]), select:not([disabled])",
+      dialog
+    );
+    const target = field || focusableIn(dialog)[0] || dialog;
+    target.focus({ preventScroll: true });
+  }
+
   function renderModal() {
     const root = $("#modalRoot");
     if (!root) return;
@@ -1553,18 +1605,19 @@
       ? `<div class="modal-backdrop" data-action="close-modal">${content}</div>`
       : "";
     if (!content) return;
-    if (previousFocus) {
-      restoreFocusDescriptor(root, previousFocus);
+    if (previousFocus && restoreFocusDescriptor(root, previousFocus)) {
       return;
     }
+    const dialog = root.querySelector('[role="dialog"]');
+    if (!dialog) return;
     if (!app.modalOpenRendered) {
       app.modalOpenRendered = true;
-      const dialog = root.querySelector('[role="dialog"]');
-      if (dialog) {
-        const focusable = focusableIn(dialog);
-        if (focusable.length) focusable[0].focus({ preventScroll: true });
-        else dialog.focus({ preventScroll: true });
-      }
+      initialModalFocus(dialog);
+    } else if (previousFocus) {
+      // Focus was inside the modal but its element was rebuilt away (a
+      // background refresh landing mid-interaction); keep keyboard users
+      // inside the dialog instead of dropping focus to <body>.
+      initialModalFocus(dialog);
     }
   }
 
@@ -1666,13 +1719,17 @@
         ${tabs
           .map(
             (tab) =>
-              `<button role="tab" aria-selected="${modal.tab === tab}" data-action="bot-tab" data-tab="${tab}" class="tab ${
+              `<button type="button" role="tab" id="bot-tab-${tab}" aria-controls="bot-tabpanel" aria-selected="${
+                modal.tab === tab
+              }" tabindex="${modal.tab === tab ? 0 : -1}" data-action="bot-tab" data-tab="${tab}" class="tab ${
                 modal.tab === tab ? "active" : ""
               }">${esc(labels[tab])}</button>`
           )
           .join("")}
       </div>
-      <div class="modal-body">${body}</div>
+      <div class="modal-body" role="tabpanel" id="bot-tabpanel" aria-labelledby="bot-tab-${
+        modal.tab
+      }" tabindex="0">${body}</div>
       <footer class="modal-foot">
         <button class="btn btn-danger push-right" data-action="delete-bot" data-id="${esc(
           bot.id
@@ -1685,7 +1742,7 @@
   function botProfile(bot) {
     return `<div class="bot-hero">
         <div>
-          <h3 id="modalTitle">${esc(bot.description || bot.title)}</h3>
+          <h3>${esc(bot.description || bot.title)}</h3>
           <p>${esc(bot.shared ? "Shared with the team" : "Private to you")} · ${
             bot.enabled ? "enabled" : "disabled"
           }</p>
@@ -2955,6 +3012,28 @@
         }
       });
     }
+    // Bot modal tabs follow the same WAI-ARIA pattern as the ops rail:
+    // roving tabindex (rendered in botModal) plus Left/Right/Home/End.
+    // Delegated because the modal markup is rendered on demand.
+    document.addEventListener("keydown", (event) => {
+      const tabButton = event.target.closest?.(".modal-tabs [data-action='bot-tab']");
+      if (!tabButton || !app.modal || app.modal.type !== "bot") return;
+      const tabs = ["profile", "computer", "memory", "automation"];
+      const current = tabs.indexOf(app.modal.tab);
+      let next = null;
+      if (event.key === "ArrowRight") next = tabs[(current + 1) % tabs.length];
+      else if (event.key === "ArrowLeft") next = tabs[(current - 1 + tabs.length) % tabs.length];
+      else if (event.key === "Home") next = tabs[0];
+      else if (event.key === "End") next = tabs[tabs.length - 1];
+      if (!next) return;
+      event.preventDefault();
+      app.modal.tab = next;
+      renderModal();
+      // renderModal's focus restore lands back on the previously active
+      // tab button (it still exists, now tabindex="-1"); move explicitly.
+      const button = $(`#bot-tab-${next}`);
+      if (button) button.focus();
+    });
     // A drawer opened at phone width must not stay "open" (with the main
     // column inert) after the window grows past the drawer breakpoints.
     window.addEventListener("resize", () => {
