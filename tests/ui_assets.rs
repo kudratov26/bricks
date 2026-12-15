@@ -30,6 +30,51 @@ fn index_html_theme_color_matches_bg_token() {
 }
 
 #[test]
+fn app_css_defines_and_applies_typography_scale() {
+    for token in [
+        "--text-xs: 12px",
+        "--text-sm: 13px",
+        "--text-base: 14px",
+        "--text-md: 15px",
+        "--text-lg: 18px",
+        "--text-xl: 22px",
+        "--text-2xl: 28px",
+        "--leading-tight: 1.2",
+        "--leading: 1.5",
+        "--tracking-tight: -0.01em",
+    ] {
+        assert!(
+            APP_CSS.contains(token),
+            "web/app.css must define the {token} token"
+        );
+    }
+    assert!(
+        APP_CSS.contains("font-size: var(--text-base)"),
+        "body text must use the --text-base token"
+    );
+    assert!(
+        APP_CSS.contains("line-height: var(--leading)"),
+        "body text must use the --leading token"
+    );
+    assert!(
+        APP_CSS.contains(r#"font-feature-settings: "cv11", "ss01""#),
+        "body must enable the Inter cv11/ss01 features"
+    );
+    assert!(
+        APP_CSS.contains("font-size: var(--text-lg)")
+            && APP_CSS.contains("letter-spacing: var(--tracking-tight)"),
+        "headings must use size tokens with the tight tracking token"
+    );
+    let tabular = APP_CSS
+        .matches("font-variant-numeric: tabular-nums")
+        .count();
+    assert!(
+        tabular >= 10,
+        "numeric rows (timestamps, counters, run steps) must use tabular-nums, found {tabular}"
+    );
+}
+
+#[test]
 fn vendored_font_is_embedded_and_served_when_present() {
     let font_path = manifest_path("web/assets/fonts/inter-variable.woff2");
     if !font_path.exists() {

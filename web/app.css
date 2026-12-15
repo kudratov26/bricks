@@ -48,6 +48,16 @@
   --dur-fast: 120ms;
   --dur: 180ms;
   --focus-ring: 0 0 0 3px var(--accent-dim);
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-md: 15px;
+  --text-lg: 18px;
+  --text-xl: 22px;
+  --text-2xl: 28px;
+  --leading-tight: 1.2;
+  --leading: 1.5;
+  --tracking-tight: -0.01em;
   --font: "Inter", ui-sans-serif, system-ui, sans-serif;
   --mono: "SFMono-Regular", "Cascadia Code", "Roboto Mono", ui-monospace, monospace;
 }
@@ -66,8 +76,9 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font);
-  font-size: 14px;
-  line-height: 1.5;
+  font-size: var(--text-base);
+  line-height: var(--leading);
+  font-feature-settings: "cv11", "ss01";
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
 }
@@ -163,8 +174,8 @@ a {
 
 .brand-name {
   font-weight: 700;
-  font-size: 16px;
-  letter-spacing: -0.01em;
+  font-size: var(--text-md);
+  letter-spacing: var(--tracking-tight);
 }
 
 .brand-sub {
@@ -214,7 +225,7 @@ a {
 }
 
 .demo-cta-text strong {
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 650;
 }
 
@@ -273,7 +284,7 @@ a {
   background: transparent;
   color: var(--muted);
   text-align: left;
-  font-size: 13px;
+  font-size: var(--text-sm);
   transition: background 0.14s ease, color 0.14s ease;
 }
 
@@ -368,7 +379,7 @@ a {
 }
 
 .bot-list-name {
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--text);
   white-space: nowrap;
   overflow: hidden;
@@ -453,15 +464,15 @@ a {
 
 .head-line h1 {
   margin: 0;
-  font-size: 17px;
-  letter-spacing: -0.015em;
+  font-size: var(--text-lg);
+  letter-spacing: var(--tracking-tight);
   font-weight: 650;
   white-space: nowrap;
 }
 
 .head-purpose {
   color: var(--muted-2);
-  font-size: 12px;
+  font-size: var(--text-xs);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -539,7 +550,7 @@ a {
   border-radius: 9px;
   border: 1px solid var(--line);
   padding: 7px 12px;
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 550;
   background: var(--panel-2);
   color: var(--text);
@@ -689,7 +700,7 @@ a {
 }
 
 .message-author {
-  font-size: 12.5px;
+  font-size: var(--text-xs);
   font-weight: 650;
 }
 
@@ -706,7 +717,7 @@ a {
 
 .message-text {
   color: var(--text);
-  font-size: 13.5px;
+  font-size: var(--text-sm);
   line-height: 1.65;
   overflow-wrap: anywhere;
 }
@@ -728,7 +739,7 @@ a {
 
 .message.system .message-text {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text-xs);
   padding-left: 2px;
 }
 
@@ -771,7 +782,7 @@ a {
   border-radius: 9px;
   padding: 10px 12px;
   overflow-x: auto;
-  font-size: 11.5px;
+  font-size: var(--text-xs);
   line-height: 1.55;
 }
 
@@ -850,8 +861,8 @@ a {
 
 .empty-state h2 {
   margin: 0 0 8px;
-  font-size: 19px;
-  letter-spacing: -0.02em;
+  font-size: var(--text-lg);
+  letter-spacing: var(--tracking-tight);
 }
 
 .empty-state p {
@@ -874,7 +885,7 @@ a {
   padding: 9px 12px;
   color: var(--muted);
   text-align: left;
-  font-size: 12px;
+  font-size: var(--text-xs);
   transition: border-color 0.14s ease, color 0.14s ease;
 }
 
@@ -1000,8 +1011,8 @@ a {
   outline: 0;
   background: transparent;
   color: var(--text);
-  font-size: 13.5px;
-  line-height: 1.5;
+  font-size: var(--text-sm);
+  line-height: var(--leading);
   padding: 6px 0 4px;
 }
 
@@ -1018,7 +1029,7 @@ a {
   color: var(--cream);
   border-radius: 9px;
   padding: 7px 11px;
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 600;
   flex: none;
   transition: background 0.15s ease;
@@ -1112,6 +1123,7 @@ a {
   color: var(--cream);
   font-size: 9px;
   vertical-align: 1px;
+  font-variant-numeric: tabular-nums;
 }
 
 .ops-body {
@@ -1143,6 +1155,7 @@ a {
 .ops-section-head .count {
   color: var(--muted-2);
   font-size: 10px;
+  font-variant-numeric: tabular-nums;
 }
 
 .ops-empty {
@@ -1151,7 +1164,7 @@ a {
   padding: 16px 14px;
   text-align: center;
   color: var(--muted-2);
-  font-size: 11.5px;
+  font-size: var(--text-xs);
 }
 
 .ops-empty strong {
@@ -1185,7 +1198,7 @@ a {
 }
 
 .card-title {
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 600;
   min-width: 0;
   flex: 1;
@@ -1198,11 +1211,12 @@ a {
   color: var(--muted-2);
   font-size: 10.5px;
   margin-top: 1px;
+  font-variant-numeric: tabular-nums;
 }
 
 .card-body {
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: var(--text-xs);
   line-height: 1.55;
   margin: 7px 0 10px;
 }
@@ -1219,6 +1233,7 @@ a {
   gap: 3px 8px;
   font-size: 11px;
   margin: 8px 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .kv dt {
@@ -1320,6 +1335,7 @@ a {
   gap: 7px;
   color: var(--muted-2);
   font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
 }
 
 .automation-item {
@@ -1337,7 +1353,7 @@ a {
 }
 
 .automation-name {
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 550;
   flex: 1;
   min-width: 0;
@@ -1416,7 +1432,7 @@ a {
 }
 
 .team-card-name {
-  font-size: 12.5px;
+  font-size: var(--text-xs);
   font-weight: 600;
 }
 
@@ -1432,6 +1448,7 @@ a {
   color: var(--muted-2);
   font-size: 9.5px;
   margin-top: 6px;
+  font-variant-numeric: tabular-nums;
 }
 
 .team-card-foot span {
@@ -1457,7 +1474,7 @@ a {
 }
 
 .outbox-subject {
-  font-size: 11.5px;
+  font-size: var(--text-xs);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1467,6 +1484,7 @@ a {
   color: var(--muted-2);
   font-size: 9.5px;
   margin-top: 2px;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- modals ---------- */
@@ -1539,14 +1557,14 @@ body.modal-open {
 
 .modal-head h2 {
   margin: 0;
-  font-size: 17px;
-  letter-spacing: -0.02em;
+  font-size: var(--text-lg);
+  letter-spacing: var(--tracking-tight);
 }
 
 .modal-head p {
   margin: 3px 0 0;
   color: var(--muted-2);
-  font-size: 11.5px;
+  font-size: var(--text-xs);
 }
 
 .modal-body {
@@ -1578,7 +1596,7 @@ body.modal-open {
   background: transparent;
   color: var(--muted-2);
   padding: 8px 10px 9px;
-  font-size: 11.5px;
+  font-size: var(--text-xs);
   font-weight: 550;
 }
 
@@ -1600,7 +1618,8 @@ body.modal-open {
 
 .bot-hero h3 {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--text-md);
+  letter-spacing: var(--tracking-tight);
 }
 
 .bot-hero p {
@@ -1624,7 +1643,7 @@ body.modal-open {
 .detail-block p {
   margin: 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.6;
 }
 
@@ -1635,7 +1654,7 @@ body.modal-open {
   border-radius: 10px;
   padding: 12px;
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: var(--text-xs);
   line-height: 1.6;
   max-height: 260px;
   overflow: auto;
@@ -1668,7 +1687,7 @@ body.modal-open {
   gap: 8px;
   padding: 6px 0;
   border-bottom: 1px solid var(--line-soft);
-  font-size: 11.5px;
+  font-size: var(--text-xs);
 }
 
 .policy-row:last-child {
@@ -1713,9 +1732,9 @@ body.modal-open {
 }
 
 .memory-text {
-  font-size: 11.5px;
+  font-size: var(--text-xs);
   color: var(--muted);
-  line-height: 1.5;
+  line-height: var(--leading);
 }
 
 .memory-meta {
@@ -1725,6 +1744,7 @@ body.modal-open {
   color: var(--muted-2);
   font-size: 9.5px;
   align-items: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .computer-path {
@@ -1756,7 +1776,7 @@ body.modal-open {
   color: var(--muted);
   text-align: left;
   padding: 8px 4px;
-  font-size: 11.5px;
+  font-size: var(--text-xs);
 }
 
 .file-row:hover {
@@ -1820,7 +1840,8 @@ body.modal-open {
 
 .run-hero h3 {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--text-base);
+  letter-spacing: var(--tracking-tight);
   line-height: 1.4;
 }
 
@@ -1889,7 +1910,7 @@ body.modal-open {
 }
 
 .timeline-title {
-  font-size: 11.5px;
+  font-size: var(--text-xs);
   color: var(--text);
 }
 
@@ -1906,6 +1927,7 @@ body.modal-open {
   color: var(--muted-2);
   font-size: 9px;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .timeline details {
@@ -1937,7 +1959,7 @@ body.modal-open {
   border-radius: 10px;
   padding: 12px;
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: var(--text-xs);
   line-height: 1.6;
   margin-bottom: 16px;
 }
@@ -1974,7 +1996,8 @@ body.modal-open {
 
 .template-top h3 {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-tight);
 }
 
 .template-top p {
@@ -1986,7 +2009,7 @@ body.modal-open {
 .template-desc {
   color: var(--muted);
   font-size: 11px;
-  line-height: 1.5;
+  line-height: var(--leading);
   flex: 1;
   margin-bottom: 10px;
 }
@@ -2034,15 +2057,15 @@ body.modal-open {
 .demo-head h2 {
   margin: 0;
   font-size: 24px;
-  letter-spacing: -0.03em;
-  line-height: 1.2;
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
   max-width: 560px;
 }
 
 .demo-head p {
   margin: 8px 0 0;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--text-xs);
   max-width: 620px;
 }
 
@@ -2094,6 +2117,7 @@ body.modal-open {
   font-size: 11px;
   font-weight: 650;
   z-index: 1;
+  font-variant-numeric: tabular-nums;
 }
 
 .demo-step.done .step-mark {
@@ -2131,7 +2155,7 @@ body.modal-open {
 
 .step-main strong {
   display: block;
-  font-size: 12.5px;
+  font-size: var(--text-xs);
   font-weight: 600;
 }
 
@@ -2139,7 +2163,7 @@ body.modal-open {
   margin: 2px 0 0;
   color: var(--muted-2);
   font-size: 11px;
-  line-height: 1.5;
+  line-height: var(--leading);
 }
 
 .demo-step.done .step-main p {
@@ -2183,8 +2207,9 @@ body.modal-open {
 
 .demo-stat strong {
   display: block;
-  font-size: 16px;
-  letter-spacing: -0.02em;
+  font-size: var(--text-md);
+  letter-spacing: var(--tracking-tight);
+  font-variant-numeric: tabular-nums;
 }
 
 .demo-stat span {
@@ -2215,7 +2240,7 @@ body.modal-open {
   border-radius: 10px;
   padding: 10px 13px;
   color: var(--text);
-  font-size: 11.5px;
+  font-size: var(--text-xs);
   box-shadow: var(--shadow-sm);
   animation: toast-in 0.18s ease both;
   pointer-events: auto;
@@ -2379,7 +2404,7 @@ body.modal-open {
   }
 
   .head-line h1 {
-    font-size: 15px;
+    font-size: var(--text-md);
   }
 
   .live-pill {
@@ -2420,7 +2445,7 @@ body.modal-open {
   color: var(--text);
   border-radius: 9px;
   padding: 7px 9px;
-  font-size: 12.5px;
+  font-size: var(--text-xs);
   font-weight: 550;
   outline: 0;
   transition: border-color .14s ease;
@@ -2435,7 +2460,7 @@ body.modal-open {
 
 .sidebar-empty {
   color: var(--muted-2);
-  font-size: 11.5px;
+  font-size: var(--text-xs);
   padding: 8px 9px;
   border: 1px dashed var(--line);
   border-radius: 9px;
@@ -2454,14 +2479,14 @@ body.modal-open {
   color: var(--muted);
   border-radius: 9px;
   padding: 8px 10px;
-  font-size: 11.5px;
+  font-size: var(--text-xs);
   transition: color .14s ease, border-color .14s ease;
 }
 .sidebar-link:hover { color: var(--text); border-color: var(--line); }
 .sidebar-link span { color: var(--accent-soft); }
 
 .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
-.field > span { font-size: 11.5px; color: var(--muted); font-weight: 550; }
+.field > span { font-size: var(--text-xs); color: var(--muted); font-weight: 550; }
 .field input,
 .field textarea {
   width: 100%;
@@ -2470,7 +2495,7 @@ body.modal-open {
   color: var(--text);
   border-radius: 9px;
   padding: 8px 10px;
-  font-size: 12.5px;
+  font-size: var(--text-xs);
   outline: 0;
   resize: vertical;
   transition: border-color .14s ease;
