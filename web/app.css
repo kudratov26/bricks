@@ -1,28 +1,45 @@
 :root {
-  --bg: #0f0d0b;
-  --bg-soft: #14110e;
-  --panel: #181411;
-  --panel-2: #1e1915;
-  --panel-3: #241e19;
-  --line: #2c2520;
-  --line-soft: #241f1a;
-  --text: #f3ece2;
-  --muted: #a99b8c;
-  --muted-2: #7f7367;
-  --accent: #e2603f;
-  --accent-soft: #f08a64;
-  --accent-dim: rgba(226, 96, 63, 0.14);
-  --cream: #fff8ef;
-  --green: #7ec699;
-  --green-dim: rgba(126, 198, 153, 0.13);
-  --amber: #e8b06b;
-  --amber-dim: rgba(232, 176, 107, 0.13);
-  --red: #e27676;
-  --red-dim: rgba(226, 118, 118, 0.12);
-  --blue: #8bb6dd;
-  --blue-dim: rgba(139, 182, 221, 0.12);
+  --bg: #0a0a0c;
+  --bg-soft: #101013;
+  --panel: #141417;
+  --panel-2: #1a1a1f;
+  --panel-3: #222228;
+  --line: #2b2b33;
+  --line-soft: #1f1f25;
+  --text: #f2f2f5;
+  --muted: #a1a1ad;
+  --muted-2: #70707d;
+  --cream: #ffffff;
+  --accent: #8ab4ff;
+  --accent-soft: #a9c7ff;
+  --accent-dim: rgba(138, 180, 255, 0.12);
+  --green: #6ec999;
+  --green-dim: rgba(110, 201, 153, 0.12);
+  --amber: #e3b341;
+  --amber-dim: rgba(227, 179, 65, 0.12);
+  --red: #e56b6f;
+  --red-dim: rgba(229, 107, 111, 0.12);
+  --blue: #8ab4ff;
+  --blue-dim: rgba(138, 180, 255, 0.12);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 40px;
+  --space-8: 48px;
+  --radius-sm: 6px;
   --radius: 14px;
+  --radius-lg: 20px;
+  --radius-pill: 999px;
+  --shadow-sm: 0 4px 16px rgba(0, 0, 0, 0.25);
   --shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 32px 80px rgba(0, 0, 0, 0.55);
+  --ease: ease;
+  --dur-fast: 120ms;
+  --dur: 180ms;
+  --focus-ring: 0 0 0 3px var(--accent-dim);
   --font: "Inter", "Avenir Next", "Segoe UI", ui-sans-serif, system-ui, sans-serif;
   --mono: "SFMono-Regular", "Cascadia Code", "Roboto Mono", ui-monospace, monospace;
 }
@@ -38,10 +55,7 @@ body {
 
 body {
   margin: 0;
-  background:
-    radial-gradient(900px 600px at 12% -10%, rgba(226, 96, 63, 0.09), transparent 60%),
-    radial-gradient(800px 500px at 100% 0%, rgba(232, 176, 107, 0.05), transparent 55%),
-    var(--bg);
+  background: var(--bg);
   color: var(--text);
   font-family: var(--font);
   font-size: 14px;
@@ -71,14 +85,14 @@ a {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #332b25;
+  background: var(--line);
   border: 3px solid transparent;
   background-clip: content-box;
   border-radius: 10px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #44392f;
+  background: var(--muted-2);
   background-clip: content-box;
 }
 
