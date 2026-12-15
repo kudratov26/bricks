@@ -3,6 +3,7 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail};
 use async_trait::async_trait;
 use chrono::Utc;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::model::{ChatMessage, ToolCall, new_id};
@@ -26,11 +27,20 @@ pub struct LlmRequest {
     pub tools: Vec<ToolSpec>,
 }
 
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+pub struct TokenUsage {
+    #[serde(default)]
+    pub prompt_tokens: u64,
+    #[serde(default)]
+    pub completion_tokens: u64,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct LlmResponse {
     pub text: Option<String>,
     pub tool_calls: Vec<ToolCall>,
     pub provider: String,
+    pub usage: Option<TokenUsage>,
 }
 
 #[async_trait]
@@ -60,6 +70,7 @@ fn call(name: &str, arguments: Value) -> LlmResponse {
         text: None,
         tool_calls: vec![ToolCall::new(name, arguments)],
         provider: "mock".to_owned(),
+        usage: None,
     }
 }
 
@@ -68,6 +79,7 @@ fn final_text(text: impl Into<String>) -> LlmResponse {
         text: Some(text.into()),
         tool_calls: Vec::new(),
         provider: "mock".to_owned(),
+        usage: None,
     }
 }
 
@@ -342,6 +354,18 @@ impl LlmProvider for MockProvider {
     }
 }
 
+/// Extract token usage from an OpenAI-compatible response, if present.
+///
+/// Returns `None` when `usage` is missing or either count is missing or
+/// not a non-negative integer, so a malformed payload never fails a call.
+fn parse_token_usage(response: &Value) -> Option<TokenUsage> {
+    let usage = response.get("usage")?;
+    Some(TokenUsage {
+        prompt_tokens: usage.get("prompt_tokens")?.as_u64()?,
+        completion_tokens: usage.get("completion_tokens")?.as_u64()?,
+    })
+}
+
 pub struct OpenAiProvider {
     client: reqwest::Client,
     base_url: String,
@@ -504,6 +528,53 @@ impl LlmProvider for OpenAiProvider {
             text,
             tool_calls,
             provider: "openai".to_owned(),
+            usage: parse_token_usage(&value),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_token_usage_when_present() {
+        let response = json!({
+            "choices": [{"message": {"content": "hi"}}],
+            "usage": {"prompt_tokens": 120, "completion_tokens": 35, "total_tokens": 155}
+        });
+        let usage = parse_token_usage(&response).expect("valid usage should parse");
+        assert_eq!(usage.prompt_tokens, 120);
+        assert_eq!(usage.completion_tokens, 35);
+    }
+
+    #[test]
+    fn missing_or_malformed_usage_is_none() {
+        assert!(parse_token_usage(&json!({})).is_none());
+        assert!(parse_token_usage(&json!({"usage": null})).is_none());
+        assert!(parse_token_usage(&json!({"usage": {"prompt_tokens": 120}})).is_none());
+        assert!(
+            parse_token_usage(&json!({"usage": {"prompt_tokens": "120", "completion_tokens": 35}}))
+                .is_none()
+        );
+        assert!(
+            parse_token_usage(&json!({"usage": {"prompt_tokens": 120, "completion_tokens": -1}}))
+                .is_none()
+        );
+        assert!(
+            parse_token_usage(&json!({"usage": {"prompt_tokens": 12.5, "completion_tokens": 35}}))
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn token_usage_deserializes_with_defaults_and_response_defaults_to_none() {
+        let usage: TokenUsage = serde_json::from_value(json!({"prompt_tokens": 7})).unwrap();
+        assert_eq!(usage.prompt_tokens, 7);
+        assert_eq!(usage.completion_tokens, 0);
+        let empty: TokenUsage = serde_json::from_value(json!({})).unwrap();
+        assert_eq!(empty.prompt_tokens, 0);
+        assert_eq!(empty.completion_tokens, 0);
+        assert!(LlmResponse::default().usage.is_none());
     }
 }
