@@ -1424,6 +1424,71 @@ a {
   flex-wrap: wrap;
 }
 
+.card-top .pill {
+  flex: none;
+}
+
+.approval-reason {
+  margin: 0 0 6px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.approval-trigger {
+  margin: 0 0 8px;
+  color: var(--muted-2);
+  font-size: 10.5px;
+  overflow-wrap: anywhere;
+}
+
+.approval-trigger-label {
+  margin-right: 5px;
+  font-size: 9.5px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.approval-preview {
+  margin-top: 8px;
+}
+
+.approval-actions {
+  align-items: center;
+}
+
+.learning-text {
+  margin-top: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.learning-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  margin-bottom: 6px;
+  color: var(--muted-2);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.learning-meta-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-note {
+  margin: 0 0 9px;
+  color: var(--muted-2);
+  font-size: 10.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
 .kv {
   display: grid;
   grid-template-columns: 50px 1fr;
@@ -1456,6 +1521,14 @@ a {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   margin: 8px 0 10px;
+}
+
+.approval-preview .kv {
+  margin-top: 0;
+}
+
+.approval-preview .arg-block {
+  margin-bottom: 0;
 }
 
 .status-pill {
@@ -1679,6 +1752,7 @@ a {
 
 .team-card {
   display: flex;
+  flex-direction: column;
   gap: 10px;
   width: 100%;
   text-align: left;
@@ -1695,24 +1769,48 @@ a {
   background: var(--panel-2);
 }
 
+.team-card.is-disabled .team-card-main {
+  opacity: 0.65;
+}
+
+.team-card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.team-card-top .pill {
+  flex: none;
+}
+
 .team-card-main {
   min-width: 0;
   flex: 1;
 }
 
 .team-card-name {
+  display: block;
   font-size: var(--text-xs);
   font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .team-card-title {
+  display: block;
   color: var(--muted);
   font-size: 10.5px;
   margin-top: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .team-card-foot {
   display: flex;
+  flex-wrap: wrap;
   gap: 7px;
   color: var(--muted-2);
   font-size: 9.5px;
@@ -1726,8 +1824,36 @@ a {
   padding: 0 6px;
 }
 
+.outbox-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0 0 6px;
+  color: var(--muted-2);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+.outbox-note svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.outbox-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-3);
+  color: var(--muted);
+}
+
 .outbox-item {
   display: flex;
+  align-items: flex-start;
   gap: 8px;
   padding: 8px 0;
   border-bottom: 1px solid var(--line-soft);
@@ -1735,6 +1861,10 @@ a {
 
 .outbox-item:last-child {
   border-bottom: 0;
+}
+
+.outbox-item .pill {
+  flex: none;
 }
 
 .outbox-main {
@@ -1754,6 +1884,11 @@ a {
   font-size: 9.5px;
   margin-top: 2px;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.outbox-recipient {
+  overflow-wrap: anywhere;
 }
 
 /* ---------- modals ---------- */
@@ -2308,6 +2443,10 @@ body.modal-open {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
+}
+
+.approval-args .tool-args {
+  max-height: 150px;
 }
 
 .tool-call {

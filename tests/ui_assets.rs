@@ -624,3 +624,236 @@ fn run_modal_tool_calls_match_results_in_order_with_error_labels() {
         "web/app.css must tint error tool output"
     );
 }
+
+#[test]
+fn review_approvals_lead_with_tool_bot_trigger_and_busy_decisions() {
+    let preview = js_segment(
+        "function approvalPreview(approval)",
+        "function approvalCard",
+    );
+    for fragment in [
+        "clip(oneLine(args.to || \"Not set\"), 120)",
+        "clip(oneLine(args.subject || \"Not set\"), 120)",
+        "clip(args.body || \"\", 240)",
+        "clip(args.command || \"\", 240)",
+        "clip(args.url || \"\", 240)",
+        "clip(args.task || \"\", 240)",
+        "toolArgumentsRows(args)",
+        "approval-args",
+        "No arguments",
+    ] {
+        assert!(
+            preview.contains(fragment),
+            "approvalPreview must include {fragment} so the rail preview stays compact"
+        );
+    }
+
+    let card = js_segment("function approvalCard(approval)", "function learningCard");
+    for fragment in [
+        "const toolLabel = humanTool(approval.tool);",
+        "const trigger = oneLine(run?.trigger || \"\");",
+        "botAvatar(bot,",
+        "statusPill(\"waiting_approval\")",
+        "approval-reason",
+        "${esc(approval.reason)}",
+        "approval-trigger",
+        "clip(trigger, 80)",
+        "From run",
+        "<span class=\"card-label\">Preview</span>",
+        "approvalPreview(approval)",
+        "push-right",
+        "data-action=\"open-run\"",
+        "Trace</button>",
+        "class=\"btn btn-sm btn-secondary\" data-action=\"reject\"",
+        "class=\"btn btn-sm btn-primary\" data-action=\"approve\"",
+        "aria-label=\"Approve ${esc(toolLabel)} from",
+        "aria-label=\"Reject ${esc(toolLabel)} from ${esc(botName)}\"",
+        "isActionBusy(\"approve\", approval.id)",
+        "isActionBusy(\"reject\", approval.id)",
+        "'disabled aria-busy=\"true\"'",
+        "\"Rejecting…\"",
+        "\"Approving…\"",
+    ] {
+        assert!(
+            card.contains(fragment),
+            "approvalCard must include {fragment} so it leads with tool, bot and trigger and differentiates Reject/Approve"
+        );
+    }
+    // Trace sits before the decision pair so the group reads as one row.
+    let trace = card.find("data-action=\"open-run\"").expect("trace action");
+    let reject = card.find("data-action=\"reject\"").expect("reject action");
+    let approve = card
+        .find("data-action=\"approve\"")
+        .expect("approve action");
+    assert!(
+        trace < reject && reject < approve,
+        "approvalCard must place Trace before Reject and Approve"
+    );
+
+    let reason = css_rule_block(APP_CSS, ".approval-reason {");
+    assert!(
+        reason.contains("color: var(--text)") && reason.contains("overflow-wrap: anywhere"),
+        ".approval-reason must lead the card in body text that wraps"
+    );
+    let trigger = css_rule_block(APP_CSS, ".approval-trigger {");
+    assert!(
+        trigger.contains("overflow-wrap: anywhere"),
+        ".approval-trigger must wrap the run trigger instead of overflowing the rail"
+    );
+    let preview_css = css_rule_block(APP_CSS, ".approval-preview {");
+    assert!(
+        preview_css.contains("margin-top: 8px"),
+        ".approval-preview must space the labelled preview under the trigger"
+    );
+    let actions = css_rule_block(APP_CSS, ".approval-actions {");
+    assert!(
+        actions.contains("align-items: center"),
+        ".approval-actions must centre the Trace and decision buttons on one row"
+    );
+    let arg = css_rule_block(APP_CSS, ".arg-block {");
+    assert!(
+        arg.contains("overflow-wrap: anywhere"),
+        ".arg-block must wrap compact preview text instead of scrolling the rail sideways"
+    );
+}
+
+#[test]
+fn review_learnings_and_outbox_lead_with_text_and_simulated_note() {
+    let review = js_segment("function renderReview()", "function approvalPreview");
+    for fragment in [
+        "\"check\"",
+        "\"book\"",
+        "\"mail\"",
+        "Delivery is simulated and local to this workspace; nothing leaves this machine.",
+        "outbox-recipient",
+        "To: ${esc(item.to)}",
+        "item.subject",
+        "item.status === \"sent\" ? \"green\" : \"neutral\"",
+        "\"Sent\" : \"Pending\"",
+        "delivery is simulated and local",
+    ] {
+        assert!(
+            review.contains(fragment),
+            "renderReview must include {fragment} so the outbox lists recipient, subject and status with the simulated-local note"
+        );
+    }
+
+    let learning = js_segment("function learningCard", "function renderActivity");
+    for fragment in [
+        "Proposed learning",
+        "learning-text",
+        "learning-meta-text",
+        "${esc(learning.text)}",
+        "@${esc(bot.handle)}",
+        "Approving shares this learning with the team.",
+        "data-action=\"reject-learning\"",
+        "data-action=\"approve-learning\"",
+        "Add to memory",
+        "aria-label=\"Dismiss learning from ${esc(",
+        "aria-label=\"Add learning from ${esc(",
+        "isActionBusy(\"approve-learning\", learning.id)",
+        "isActionBusy(\"reject-learning\", learning.id)",
+        "\"Dismissing…\"",
+        "\"Adding…\"",
+    ] {
+        assert!(
+            learning.contains(fragment),
+            "learningCard must include {fragment} so proposed text and bot lead and approving explains team sharing"
+        );
+    }
+    // Proposed text renders before the bot meta and the explanation.
+    let text = learning.find("learning.text").expect("learning text");
+    let note = learning
+        .find("Approving shares this learning")
+        .expect("sharing note");
+    assert!(
+        text < note,
+        "learningCard must show the proposed text before the sharing explanation"
+    );
+
+    let text_css = css_rule_block(APP_CSS, ".learning-text {");
+    assert!(
+        text_css.contains("color: var(--text)") && text_css.contains("overflow-wrap: anywhere"),
+        ".learning-text must render the proposed learning as wrapping lead text"
+    );
+    let meta = css_rule_block(APP_CSS, ".learning-meta {");
+    assert!(
+        meta.contains("display: flex"),
+        ".learning-meta must lay the proposing bot out under the proposed text"
+    );
+    let _ = css_rule_block(APP_CSS, ".card-note {");
+    let note_css = css_rule_block(APP_CSS, ".outbox-note {");
+    assert!(
+        note_css.contains("display: flex"),
+        ".outbox-note must lay the simulated-delivery note out with its icon"
+    );
+    let icon_css = css_rule_block(APP_CSS, ".outbox-icon {");
+    assert!(
+        icon_css.contains("flex: none"),
+        ".outbox-icon must stay a fixed chip beside each simulated email"
+    );
+    let item = css_rule_block(APP_CSS, ".outbox-item {");
+    assert!(
+        item.contains("align-items: flex-start"),
+        ".outbox-item must top-align icon, recipient/subject and status pill"
+    );
+}
+
+#[test]
+fn team_panel_bot_cards_show_identity_badge_actions_and_template_entry() {
+    let team = js_segment("function renderTeam()", "// ---------- modals ----------");
+    for fragment in [
+        "botAvatar(bot,",
+        "title=\"${esc(bot.name)}\"",
+        "@${esc(bot.handle)}",
+        "esc(bot.title)",
+        "bot.enabled ? \"Enabled\" : \"Disabled\"",
+        "is-disabled",
+        "data-action=\"open-bot\"",
+        "data-tab=\"automation\"",
+        "Run / automation",
+        "aria-label=\"Open ${esc(bot.name)}\"",
+        "Open run and automation for ${esc(",
+        "No teammates yet",
+        "\"team\"",
+        "data-action=\"create-bot\"",
+        "data-action=\"open-templates\"",
+        "btn btn-primary w-full",
+        "Install a template",
+    ] {
+        assert!(
+            team.contains(fragment),
+            "renderTeam must include {fragment} so bot cards show avatar, name, handle, title, badge, quick actions and the template entry point"
+        );
+    }
+
+    let card = css_rule_block(APP_CSS, ".team-card {");
+    assert!(
+        card.contains("flex-direction: column"),
+        ".team-card must stack top, counts and actions in a column inside the rail"
+    );
+    let top = css_rule_block(APP_CSS, ".team-card-top {");
+    assert!(
+        top.contains("display: flex"),
+        ".team-card-top must lay avatar, identity and badge out in a row"
+    );
+    let name = css_rule_block(APP_CSS, ".team-card-name {");
+    assert!(
+        name.contains("text-overflow: ellipsis"),
+        ".team-card-name must ellipsise instead of pushing the badge out"
+    );
+    let title = css_rule_block(APP_CSS, ".team-card-title {");
+    assert!(
+        title.contains("text-overflow: ellipsis"),
+        ".team-card-title must ellipsise the @handle and title line"
+    );
+    let foot = css_rule_block(APP_CSS, ".team-card-foot {");
+    assert!(
+        foot.contains("flex-wrap: wrap"),
+        ".team-card-foot must wrap its count pills inside the rail"
+    );
+    assert!(
+        APP_CSS.contains(".team-card.is-disabled"),
+        "web/app.css must mark disabled bot cards so the badge reads at a glance"
+    );
+}

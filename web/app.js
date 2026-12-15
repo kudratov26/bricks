@@ -1036,7 +1036,11 @@
       ${
         pending.length
           ? pending.map(approvalCard).join("")
-          : emptyOps("Nothing waiting", "Actions that leave the workspace pause here for a human decision.")
+          : emptyOps(
+              "Nothing waiting",
+              "Actions that leave the workspace pause here for a human decision.",
+              "check"
+            )
       }
     </div>`;
 
@@ -1045,7 +1049,11 @@
       ${
         pendingLearn.length
           ? pendingLearn.map(learningCard).join("")
-          : emptyOps("No suggestions", "Shared bot learnings appear here for your review.")
+          : emptyOps(
+              "No suggestions",
+              "Shared bot learnings appear here for your review.",
+              "book"
+            )
       }
     </div>`;
 
@@ -1056,14 +1064,18 @@
           ? `<div class="card outbox-card"><p class="outbox-note">${icon(
               "mail",
               14
-            )} Delivery is simulated and local to this workspace.</p>${recentOutbox
+            )}<span>Delivery is simulated and local to this workspace; nothing leaves this machine.</span></p>${recentOutbox
               .slice(0, 6)
               .map(
                 (item) => `<div class="outbox-item">
                   <span class="outbox-icon" aria-hidden="true">${icon("mail", 16)}</span>
                   <div class="outbox-main">
-                    <div class="outbox-subject">${esc(item.subject)}</div>
-                    <div class="outbox-meta">${esc(item.to)} · ${esc(
+                    <div class="outbox-subject" title="${esc(item.subject)}">${esc(
+                      item.subject
+                    )}</div>
+                    <div class="outbox-meta"><span class="outbox-recipient" title="${esc(
+                      item.to
+                    )}">To: ${esc(item.to)}</span> · ${esc(
                       botById(item.bot_id)?.name || "bot"
                     )} · ${esc(timeAgo(item.created_at))}</div>
                   </div>
@@ -1073,81 +1085,145 @@
                 </div>`
               )
               .join("")}</div>`
-          : emptyOps("Outbox empty", "Approved email actions appear here. Delivery is simulated.")
+          : emptyOps(
+              "Outbox empty",
+              "Approved email actions appear here; delivery is simulated and local, so nothing leaves this workspace.",
+              "mail"
+            )
       }
     </div>`;
     return html;
   }
 
+  // Compact argument preview for the narrow ops rail: the specialized
+  // tools keep their readable labels with clipped values, and every other
+  // tool reuses the run modal's key/value rows instead of a raw JSON blob.
+  // The full arguments stay available in the run trace.
   function approvalPreview(approval) {
     const args = approval.arguments || {};
     if (approval.tool === "email_send") {
       return `<dl class="kv">
-          <dt>To</dt><dd>${esc(args.to || "Not set")}</dd>
-          <dt>Subject</dt><dd>${esc(args.subject || "Not set")}</dd>
+          <dt>To</dt><dd>${esc(clip(oneLine(args.to || "Not set"), 120))}</dd>
+          <dt>Subject</dt><dd>${esc(clip(oneLine(args.subject || "Not set"), 120))}</dd>
         </dl>
-        <div class="arg-block">${esc(clip(args.body || "", 1200))}</div>`;
+        <div class="arg-block">${esc(clip(args.body || "", 240))}</div>`;
     }
     if (approval.tool === "computer_run") {
-      return `<div class="arg-block">$ ${esc(args.command || "")}</div>`;
+      return `<div class="arg-block">$ ${esc(clip(args.command || "", 240))}</div>`;
     }
     if (approval.tool === "web_fetch") {
-      return `<div class="arg-block">${esc(args.url || "")}</div>`;
+      return `<div class="arg-block">${esc(clip(args.url || "", 240))}</div>`;
     }
     if (approval.tool === "delegate") {
       return `<dl class="kv"><dt>Bot</dt><dd>@${esc(args.bot || "Not set")}</dd>
-        <dt>Task</dt><dd>${esc(clip(args.task || "", 500))}</dd></dl>`;
+        <dt>Task</dt><dd>${esc(clip(args.task || "", 240))}</dd></dl>`;
     }
-    return `<div class="arg-block">${esc(clip(pretty(args), 1200))}</div>`;
+    const argRows = toolArgumentsRows(args);
+    if (argRows) {
+      return `<div class="tool-args-block approval-args">${argRows}</div>`;
+    }
+    if (
+      args &&
+      typeof args === "object" &&
+      !Array.isArray(args) &&
+      !Object.keys(args).length
+    ) {
+      return `<div class="arg-block">No arguments</div>`;
+    }
+    return `<div class="arg-block">${esc(clip(pretty(args), 360))}</div>`;
   }
 
   function approvalCard(approval) {
     const bot = botById(approval.bot_id);
     const run = runById(approval.run_id);
+    const toolLabel = humanTool(approval.tool);
+    const botName = bot?.name || "Bot";
+    const trigger = oneLine(run?.trigger || "");
+    const busyApprove = isActionBusy("approve", approval.id);
+    const busyReject = isActionBusy("reject", approval.id);
+    const decisionAttrs =
+      busyApprove || busyReject ? 'disabled aria-busy="true"' : "";
     return `<article class="card approval">
       <div class="card-top">
         ${botAvatar(bot, "small")}
-        <div class="card-title">${esc(humanTool(approval.tool))}
-          <div class="card-sub">${esc(bot?.name || "Bot")} · ${esc(
-            clip(oneLine(run?.trigger || ""), 56)
-          )}</div>
+        <div class="card-title">${esc(toolLabel)}
+          <div class="card-sub">${esc(botName)}${
+            bot?.handle ? ` · @${esc(bot.handle)}` : ""
+          }${approval.created_at ? ` · ${esc(timeAgo(approval.created_at))}` : ""}</div>
         </div>
         ${statusPill("waiting_approval")}
       </div>
       <div class="card-body">
         <p class="approval-reason">${esc(approval.reason)}</p>
-        ${approvalPreview(approval)}
+        ${
+          trigger
+            ? `<p class="approval-trigger" title="${esc(
+                trigger
+              )}"><span class="approval-trigger-label">From run</span>${esc(
+                clip(trigger, 80)
+              )}</p>`
+            : ""
+        }
+        <div class="approval-preview">
+          <span class="card-label">Preview</span>
+          ${approvalPreview(approval)}
+        </div>
       </div>
-      <div class="card-actions">
-        <button class="btn btn-sm btn-secondary" data-action="reject" data-id="${esc(
-          approval.id
-        )}">Reject</button>
-        <button class="btn btn-sm btn-primary" data-action="approve" data-id="${esc(
-          approval.id
-        )}">Approve</button>
-        <button class="btn btn-sm btn-ghost push-right" data-action="open-run" data-id="${esc(
+      <div class="card-actions approval-actions">
+        <button type="button" class="btn btn-sm btn-ghost push-right" data-action="open-run" data-id="${esc(
           approval.run_id
+        )}" aria-label="Open run trace for ${esc(toolLabel)} from ${esc(
+          botName
         )}">${icon("history", 14)} Trace</button>
+        <button type="button" class="btn btn-sm btn-secondary" data-action="reject" data-id="${esc(
+          approval.id
+        )}" aria-label="Reject ${esc(toolLabel)} from ${esc(botName)}" ${decisionAttrs}>${icon(
+          "close",
+          14
+        )} ${busyReject ? "Rejecting…" : "Reject"}</button>
+        <button type="button" class="btn btn-sm btn-primary" data-action="approve" data-id="${esc(
+          approval.id
+        )}" aria-label="Approve ${esc(toolLabel)} from ${esc(
+          botName
+        )}" ${decisionAttrs}>${icon("check", 14)} ${
+          busyApprove ? "Approving…" : "Approve"
+        }</button>
       </div>
     </article>`;
   }
 
   function learningCard(learning) {
     const bot = botById(learning.bot_id);
+    const botName = bot?.name || "Bot";
+    const busyApprove = isActionBusy("approve-learning", learning.id);
+    const busyReject = isActionBusy("reject-learning", learning.id);
+    const reviewAttrs =
+      busyApprove || busyReject ? 'disabled aria-busy="true"' : "";
     return `<article class="card learning">
+      <span class="card-label">Proposed learning</span>
       <div class="card-body learning-text">${esc(learning.text)}</div>
       <div class="learning-meta">
         ${botAvatar(bot, "small")}
-        <span>${esc(bot?.name || "Bot")} · ${esc(timeAgo(learning.created_at))}</span>
+        <span class="learning-meta-text">${esc(botName)}${
+          bot?.handle ? ` · @${esc(bot.handle)}` : ""
+        } · ${esc(timeAgo(learning.created_at))}</span>
       </div>
-      <p class="card-note">Approving shares this learning with the team memory.</p>
+      <p class="card-note">Approving shares this learning with the team.</p>
       <div class="card-actions">
-        <button class="btn btn-sm btn-secondary" data-action="reject-learning" data-id="${esc(
+        <button type="button" class="btn btn-sm btn-secondary" data-action="reject-learning" data-id="${esc(
           learning.id
-        )}">Dismiss</button>
-        <button class="btn btn-sm btn-primary" data-action="approve-learning" data-id="${esc(
+        )}" aria-label="Dismiss learning from ${esc(
+          botName
+        )}" ${reviewAttrs}>${icon("close", 14)} ${
+          busyReject ? "Dismissing…" : "Dismiss"
+        }</button>
+        <button type="button" class="btn btn-sm btn-primary" data-action="approve-learning" data-id="${esc(
           learning.id
-        )}">Add to memory</button>
+        )}" aria-label="Add learning from ${esc(
+          botName
+        )} to team memory" ${reviewAttrs}>${icon("check", 14)} ${
+          busyApprove ? "Adding…" : "Add to memory"
+        }</button>
       </div>
     </article>`;
   }
@@ -1314,12 +1390,20 @@
                 const memory = (bot.memory || []).length;
                 const workflowsCount = workflows().filter((item) => item.bot_id === bot.id).length;
                 const routinesCount = routines().filter((item) => item.bot_id === bot.id).length;
-                return `<article class="card team-card">
+                return `<article class="card team-card${
+                  bot.enabled ? "" : " is-disabled"
+                }">
                   <div class="team-card-top">
                     ${botAvatar(bot, "small")}
                     <span class="team-card-main">
-                      <span class="team-card-name">${esc(bot.name)}</span>
-                      <span class="team-card-title">@${esc(bot.handle)} · ${esc(bot.title)}</span>
+                      <span class="team-card-name" title="${esc(bot.name)}">${esc(
+                        bot.name
+                      )}</span>
+                      <span class="team-card-title" title="@${esc(
+                        bot.handle
+                      )} · ${esc(bot.title)}">@${esc(bot.handle)} · ${esc(
+                        bot.title
+                      )}</span>
                     </span>
                     <span class="pill pill-${bot.enabled ? "green" : "neutral"}">${
                       bot.enabled ? "Enabled" : "Disabled"
@@ -1332,24 +1416,35 @@
                     <span>${workflowsCount} workflows</span>
                   </div>
                   <div class="card-actions">
-                    <button class="btn btn-sm btn-secondary" data-action="open-bot" data-id="${esc(
+                    <button type="button" class="btn btn-sm btn-secondary" data-action="open-bot" data-id="${esc(
                       bot.id
-                    )}">${icon("bot", 14)} Open</button>
-                    <button class="btn btn-sm btn-ghost" data-action="open-bot" data-id="${esc(
+                    )}" aria-label="Open ${esc(bot.name)}">${icon(
+                      "bot",
+                      14
+                    )} Open</button>
+                    <button type="button" class="btn btn-sm btn-ghost" data-action="open-bot" data-id="${esc(
                       bot.id
-                    )}" data-tab="automation">${icon("clock", 14)} Automation</button>
+                    )}" data-tab="automation" aria-label="Open run and automation for ${esc(
+                      bot.name
+                    )}">${icon("play", 14)} Run / automation</button>
                   </div>
                 </article>`;
               })
               .join("")
-          : emptyOps("No teammates yet", "Create a bot or install a template to get started.")
+          : emptyOps(
+              "No teammates yet",
+              "Create a bot or install a template to get started.",
+              "team"
+            )
       }
       <div class="stack mt-1">
-        <button class="btn btn-secondary w-full" data-action="create-bot">${icon(
-          "plus"
+        <button type="button" class="btn btn-secondary w-full" data-action="create-bot">${icon(
+          "plus",
+          14
         )} Create a bot</button>
-        <button class="btn btn-primary w-full" data-action="open-templates">${icon(
-          "spark"
+        <button type="button" class="btn btn-primary w-full" data-action="open-templates">${icon(
+          "spark",
+          14
         )} Install a template</button>
       </div>
     </div>`;
