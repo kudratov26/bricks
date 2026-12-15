@@ -245,6 +245,129 @@ fn seeding_twice_produces_the_same_counts_and_ids() -> anyhow::Result<()> {
 }
 
 #[test]
+fn first_boot_via_serve_init_path_seeds_a_populated_workspace() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    // The same initialization `serve` runs on a brand-new data directory:
+    // load-or-init the store, build the registry, and apply the first-boot
+    // seed decision.
+    let (store, _registry) = seed::init_workspace(dir.path(), seed::SeedMode::FirstBoot)?;
+    let snapshot = store.snapshot()?;
+
+    assert_eq!(snapshot.teams.len(), 1, "first boot seeds one team");
+    let team = &snapshot.teams[0];
+    assert!(!snapshot.bots.is_empty(), "first boot seeds template bots");
+    assert!(!snapshot.channels.is_empty(), "first boot seeds channels");
+    for channel in &snapshot.channels {
+        assert_eq!(
+            channel.team_id.as_deref(),
+            Some(team.id.as_str()),
+            "#{} must belong to the seeded team",
+            channel.name
+        );
+        assert!(
+            !channel.bot_ids.is_empty(),
+            "#{} must have bots on first boot",
+            channel.name
+        );
+        for bot_id in &channel.bot_ids {
+            assert!(
+                snapshot.bot(bot_id).is_some(),
+                "#{} bot {bot_id} must resolve to a seeded bot",
+                channel.name
+            );
+        }
+    }
+    assert!(
+        !snapshot.messages.is_empty(),
+        "first boot seeds message history"
+    );
+
+    let completed = snapshot
+        .runs
+        .iter()
+        .filter(|run| run.status == RunStatus::Completed)
+        .collect::<Vec<_>>();
+    assert!(
+        !completed.is_empty(),
+        "first boot seeds at least one completed run"
+    );
+    for run in &completed {
+        let started_at = run
+            .started_at
+            .unwrap_or_else(|| panic!("run {} needs started_at", run.id));
+        let finished_at = run
+            .finished_at
+            .unwrap_or_else(|| panic!("run {} needs finished_at", run.id));
+        assert!(
+            finished_at >= started_at,
+            "run {} must finish at or after it started",
+            run.id
+        );
+        let duration_ms = run
+            .duration_ms
+            .unwrap_or_else(|| panic!("run {} needs duration_ms", run.id));
+        assert_eq!(
+            duration_ms,
+            finished_at
+                .signed_duration_since(started_at)
+                .num_milliseconds()
+                .max(0) as u64,
+            "run {} duration_ms must match its timing fields",
+            run.id
+        );
+        assert!(run.steps > 0, "run {} needs steps", run.id);
+    }
+
+    // A second boot over the populated directory goes through the same path,
+    // sees a non-empty workspace, and seeds nothing new.
+    let counts_and_ids = |state: &bricks::model::State| {
+        (
+            state.teams.iter().map(|t| t.id.clone()).collect::<Vec<_>>(),
+            state.bots.iter().map(|b| b.id.clone()).collect::<Vec<_>>(),
+            state
+                .channels
+                .iter()
+                .map(|c| c.id.clone())
+                .collect::<Vec<_>>(),
+            state
+                .messages
+                .iter()
+                .map(|m| m.id.clone())
+                .collect::<Vec<_>>(),
+            state.runs.iter().map(|r| r.id.clone()).collect::<Vec<_>>(),
+        )
+    };
+    let first_ids = counts_and_ids(&snapshot);
+    let (reopened, _registry) = seed::init_workspace(dir.path(), seed::SeedMode::FirstBoot)?;
+    let reopened = reopened.snapshot()?;
+    assert_eq!(
+        counts_and_ids(&reopened),
+        first_ids,
+        "a second first-boot must not duplicate teams, bots, channels, messages, or runs"
+    );
+    Ok(())
+}
+
+#[test]
+fn no_seed_first_boot_starts_empty_via_serve_init_path() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (store, _registry) = seed::init_workspace(dir.path(), seed::SeedMode::Never)?;
+    let snapshot = store.snapshot()?;
+    assert!(snapshot.teams.is_empty(), "--no-seed starts with no teams");
+    assert!(
+        snapshot.channels.is_empty(),
+        "--no-seed starts with no channels"
+    );
+    assert!(snapshot.bots.is_empty(), "--no-seed starts with no bots");
+    assert!(
+        snapshot.messages.is_empty(),
+        "--no-seed starts with no messages"
+    );
+    assert!(snapshot.runs.is_empty(), "--no-seed starts with no runs");
+    Ok(())
+}
+
+#[test]
 fn templates_parse_and_validate() -> anyhow::Result<()> {
     let registry = TemplateRegistry::builtins()?;
     assert_eq!(registry.list().len(), 4);

@@ -6,6 +6,7 @@ const ICONS_JS: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/web/ic
 const INDEX_HTML: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/web/index.html"));
 const UI_RS: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/ui.rs"));
 const MAIN_RS: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/main.rs"));
+const API_RS: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/api.rs"));
 
 fn manifest_path(rel: &str) -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(rel)
@@ -968,5 +969,25 @@ fn first_run_empty_states_show_welcome_and_channel_actions() {
     assert!(
         parked.contains("cursor: not-allowed"),
         ".composer textarea:disabled must signal that the parked composer takes no input"
+    );
+}
+
+#[test]
+fn web_ui_and_api_have_no_guided_demo_surface() {
+    for (name, source) in [("web/app.js", APP_JS), ("web/index.html", INDEX_HTML)] {
+        for identifier in ["demoModal", "open-demo", "Guided demo", "Run demo"] {
+            assert!(
+                !source.contains(identifier),
+                "{name} must not contain the guided-demo identifier {identifier:?}"
+            );
+        }
+    }
+    assert!(
+        !API_RS.contains("/api/demo/run"),
+        "src/api.rs must no longer route /api/demo/run"
+    );
+    assert!(
+        !API_RS.contains("run_demo"),
+        "src/api.rs must no longer define the demo run handler"
     );
 }

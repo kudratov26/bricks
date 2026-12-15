@@ -1,6 +1,10 @@
+use std::path::Path;
+use std::sync::Arc;
+
 use anyhow::Result;
 use chrono::{DateTime, Duration, Utc};
 use serde_json::json;
+use tracing::info;
 
 use crate::model::{
     Author, Bot, Channel, ChatMessage, Message, Run, RunMode, RunStatus, Team, ToolCall,
@@ -16,6 +20,58 @@ pub struct SeedReport {
     pub channels: usize,
     pub messages: usize,
     pub runs: usize,
+}
+
+/// Whether (and when) a workspace should be seeded while it initializes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SeedMode {
+    /// Seed only on first boot: a brand-new data directory, or a state file
+    /// with no teams, bots, channels, or messages.
+    FirstBoot,
+    /// Seed unconditionally. Seeding is idempotent, so this only fills in
+    /// anything missing.
+    Force,
+    /// Never seed; start with whatever is already in the data directory.
+    Never,
+}
+
+/// Load (or create) the store in `data_dir`, build the template registry, and
+/// seed according to `seed_mode`. This is the initialization path `serve`
+/// uses, so tests can exercise first boot against a temp directory.
+pub fn init_workspace(
+    data_dir: &Path,
+    seed_mode: SeedMode,
+) -> Result<(Arc<Store>, Arc<TemplateRegistry>)> {
+    let (store, is_new) = Store::load_or_init(data_dir)?;
+    let registry = TemplateRegistry::builtins()?;
+    let store = Arc::new(store);
+    let should_seed = match seed_mode {
+        SeedMode::Force => true,
+        SeedMode::Never => false,
+        SeedMode::FirstBoot => is_new || workspace_is_empty(&store)?,
+    };
+    if should_seed {
+        let report = seed(&store, &registry)?;
+        info!(
+            installed_bots = report.installed_bots,
+            teams = report.teams,
+            channels = report.channels,
+            messages = report.messages,
+            runs = report.runs,
+            "first-run workspace seeded"
+        );
+    }
+    Ok((store, Arc::new(registry)))
+}
+
+/// True when the workspace has no teams, bots, channels, or messages yet -
+/// for example a state file created by an earlier `--no-seed` boot.
+fn workspace_is_empty(store: &Store) -> Result<bool> {
+    let state = store.snapshot()?;
+    Ok(state.teams.is_empty()
+        && state.bots.is_empty()
+        && state.channels.is_empty()
+        && state.messages.is_empty())
 }
 
 const SEEDED_CHANNELS: [(&str, &str); 4] = [
