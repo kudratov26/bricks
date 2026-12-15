@@ -857,3 +857,116 @@ fn team_panel_bot_cards_show_identity_badge_actions_and_template_entry() {
         "web/app.css must mark disabled bot cards so the badge reads at a glance"
     );
 }
+
+#[test]
+fn first_run_empty_states_show_welcome_and_channel_actions() {
+    let welcome = js_segment("function renderWelcome(list)", "function renderMessages()");
+    for fragment in [
+        r#"class="empty-state welcome-panel""#,
+        r#"class="empty-mark welcome-mark""#,
+        "Welcome to Bricks",
+        "Bricks gives AI teammates their own computers, tools, and approval gates, so they can work in channels while you stay in control.",
+        r#"data-action="open-templates""#,
+        r#"data-action="create-bot""#,
+        r#"data-action="create-team""#,
+        "Install a template",
+        "Create a bot",
+        "Create a team",
+    ] {
+        assert!(
+            welcome.contains(fragment),
+            "renderWelcome must include {fragment} so a genuinely empty workspace gets the product name, one sentence and the three direct actions"
+        );
+    }
+    assert!(
+        !welcome.to_lowercase().contains("demo") && !welcome.contains("modal"),
+        "renderWelcome must be a calm inline panel, with no guided demo and no modal"
+    );
+
+    // The welcome panel is only for a workspace with no team, channel or bot;
+    // anything else falls through to the no-channels empty state.
+    assert!(
+        APP_JS.contains("!teams().length && !bots().length && !channels().length"),
+        "renderMessages must gate the welcome panel on a workspace with no team, channel or bot"
+    );
+    let messages = js_segment("function renderMessages()", "function suggestionsFor");
+    for fragment in [
+        "No channels yet",
+        "empty-state",
+        r#"data-action="create-channel""#,
+        r#"data-action="create-team""#,
+        r#"data-action="open-templates""#,
+    ] {
+        assert!(
+            messages.contains(fragment),
+            "the no-channel main empty state must include {fragment} so a team without channels stays actionable"
+        );
+    }
+    let sidebar = js_segment("function renderSidebar()", "function renderSidebarFooter()");
+    for fragment in [
+        "empty-state compact sidebar-empty",
+        "No channels yet.",
+        r#"data-action="create-channel""#,
+        r#"data-action="create-team""#,
+    ] {
+        assert!(
+            sidebar.contains(fragment),
+            "the sidebar no-channel empty state must include {fragment} on the .empty-state primitive"
+        );
+    }
+
+    // No channel selected means nowhere to send: the composer parks instead
+    // of silently swallowing keystrokes.
+    let composer = js_segment("function syncComposerState()", "function renderHeader()");
+    for fragment in [
+        "input.disabled = !channel",
+        "currentChannel()",
+        "Create a channel to start messaging",
+        "Create a team to get started",
+    ] {
+        assert!(
+            composer.contains(fragment),
+            "syncComposerState must include {fragment} so the composer is parked while no channel is selected"
+        );
+    }
+    let send = js_segment("function updateSendButton()", "function insertMention");
+    assert!(
+        send.contains("!currentChannel()"),
+        "updateSendButton must keep Send disabled while no channel is selected"
+    );
+
+    // The Phase 03 connecting and error states stay intact.
+    assert!(
+        INDEX_HTML.contains("loading-state") && INDEX_HTML.contains("Connecting to the workspace"),
+        "index.html must keep the connecting state"
+    );
+    assert!(
+        APP_JS.contains("function loadingState(text)")
+            && APP_JS.contains("error-state")
+            && APP_JS.contains("Could not load the workspace"),
+        "app.js must keep the loading and error states alongside the first-run states"
+    );
+
+    let panel = css_rule_block(APP_CSS, ".welcome-panel {");
+    assert!(
+        panel.contains("max-width: 520px"),
+        ".welcome-panel must cap its width as a centered panel in the main area"
+    );
+    let mark = css_rule_block(APP_CSS, ".welcome-mark img {");
+    assert!(
+        mark.contains("width: 100%") && mark.contains("height: 100%"),
+        ".welcome-mark img must fill the mark box instead of rendering at intrinsic size"
+    );
+    let actions = css_rule_block(APP_CSS, ".welcome-actions {");
+    assert!(
+        actions.contains("display: flex")
+            && actions.contains("flex-wrap: wrap")
+            && actions.contains("justify-content: center"),
+        ".welcome-actions must lay the three direct actions out as a centered wrapping row"
+    );
+    let parked = css_rule_block(APP_CSS, ".composer textarea:disabled {");
+    assert!(
+        parked.contains("cursor: not-allowed"),
+        ".composer textarea:disabled must signal that the parked composer takes no input"
+    );
+}

@@ -577,14 +577,38 @@
     }
   }
 
+  // With no channel selected (empty workspace or a team with no channels)
+  // there is nowhere to send, so the composer is parked instead of silently
+  // swallowing keystrokes; the empty states carry the create actions.
+  function syncComposerState() {
+    const input = $("#composerInput");
+    if (!input) return;
+    const channel = currentChannel();
+    input.disabled = !channel;
+    input.placeholder = channel
+      ? "Message the channel - use @ to bring in a bot"
+      : currentTeam()
+        ? "Create a channel to start messaging"
+        : "Create a team to get started";
+    const hint = $("#composerHint");
+    if (hint) {
+      hint.textContent = channel
+        ? "Bots respond when mentioned. Actions that need approval pause for a person."
+        : "Create a channel, then mention a teammate to start.";
+    }
+    updateSendButton();
+  }
+
   function renderHeader() {
     const channel = currentChannel();
     if (!channel) {
       $("#channelName").textContent = teams().length ? "No channel yet" : "Bricks";
       $("#channelPurpose").textContent = "";
       $("#memberRow").innerHTML = "";
+      syncComposerState();
       return;
     }
+    syncComposerState();
     $("#channelName").textContent = `#${channel.name}`;
     $("#channelPurpose").textContent = channel.purpose || "";
     const memberBots = (channel.bot_ids || []).map(botById).filter(Boolean);
@@ -638,8 +662,8 @@
   }
 
   function renderWelcome(list) {
-    list.innerHTML = `<div class="welcome-panel">
-      <div class="welcome-mark" aria-hidden="true"><img src="/assets/bricks-mark.svg" alt=""></div>
+    list.innerHTML = `<div class="empty-state welcome-panel">
+      <div class="empty-mark welcome-mark" aria-hidden="true"><img src="/assets/bricks-mark.svg" alt=""></div>
       <h2>Welcome to Bricks</h2>
       <p>Bricks gives AI teammates their own computers, tools, and approval gates, so they can work in channels while you stay in control.</p>
       <div class="welcome-actions">
@@ -2444,7 +2468,7 @@
     const input = $("#composerInput");
     const button = $(".send-btn");
     if (!input || !button || button.getAttribute("aria-busy") === "true") return;
-    button.disabled = !input.value.trim();
+    button.disabled = !input.value.trim() || !currentChannel();
   }
 
   function insertMention(handle) {

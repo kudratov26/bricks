@@ -1223,6 +1223,13 @@ a {
   color: var(--muted-2);
 }
 
+/* Parked composer (no channel selected): the textarea is disabled by
+   syncComposerState, so say so with the cursor instead of a text cursor
+   over a control that cannot accept input. */
+.composer textarea:disabled {
+  cursor: not-allowed;
+}
+
 /* Send visuals (accent fill, hover, disabled) come from the .btn-primary
    primitive; only the layout next to the textarea is local here. */
 .send-btn {
@@ -3284,6 +3291,37 @@ body.modal-open {
   background: var(--red-dim);
   border-color: color-mix(in srgb, var(--red) 35%, transparent);
   color: var(--red);
+}
+
+/* First run: a genuinely empty workspace (no team, channel or bot) reuses
+   the empty-state shape above and only widens it; the mark is the product
+   tile itself, sized to the empty-mark box instead of its intrinsic size. */
+.welcome-panel {
+  max-width: 520px;
+}
+
+.welcome-panel p {
+  max-width: 44ch;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.welcome-mark {
+  overflow: hidden;
+}
+
+.welcome-mark img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
 }
 
 /* layout utilities used instead of inline styles */
