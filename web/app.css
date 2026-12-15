@@ -145,7 +145,7 @@ a {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding: 18px 14px 12px;
+  padding: var(--space-4) var(--space-3) var(--space-3);
   border-right: 1px solid var(--line-soft);
   background: var(--bg-soft);
   z-index: 20;
@@ -154,35 +154,49 @@ a {
 .brand {
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 0 6px 18px;
+  gap: var(--space-3);
+  padding: 0 var(--space-2) var(--space-4);
 }
 
 .brand-mark {
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--space-2);
   display: grid;
   place-items: center;
+  flex: none;
   font-weight: 800;
-  font-size: 19px;
+  font-size: var(--text-lg);
+  line-height: var(--leading-tight);
   color: var(--cream);
   background: var(--accent);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--cream) 20%, transparent), 0 8px 22px color-mix(in srgb, var(--accent) 22%, transparent);
   letter-spacing: -0.04em;
+}
+
+.brand-text {
+  min-width: 0;
+  flex: 1;
 }
 
 .brand-name {
   font-weight: 700;
   font-size: var(--text-md);
+  line-height: var(--leading-tight);
   letter-spacing: var(--tracking-tight);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .brand-sub {
   color: var(--muted-2);
-  font-size: 11px;
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
   letter-spacing: 0.08em;
   text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .demo-cta {
@@ -245,12 +259,40 @@ a {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--space-2);
   color: var(--muted-2);
-  font-size: 10px;
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  padding: 0 8px 8px;
+  padding: 0 var(--space-2) var(--space-2);
   font-weight: 650;
+}
+
+.section-label-main {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.section-count {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--panel-3);
+  color: var(--muted-2);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.section-count[hidden] {
+  display: none;
 }
 
 .mini-btn {
@@ -270,51 +312,82 @@ a {
 }
 
 .channel-nav {
-  margin-bottom: 20px;
+  margin-bottom: var(--space-4);
 }
 
 .channel-item {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: var(--space-2);
   width: 100%;
-  padding: 7px 9px;
+  min-height: 36px;
+  padding: var(--space-2) var(--space-2);
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--space-2);
   background: transparent;
   color: var(--muted);
   text-align: left;
   font-size: var(--text-sm);
-  transition: background 0.14s ease, color 0.14s ease;
+  line-height: var(--leading-tight);
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
 }
 
 .channel-item:hover {
-  background: color-mix(in srgb, var(--cream) 3.5%, transparent);
+  background: var(--panel-2);
   color: var(--text);
+}
+
+.channel-item:active {
+  background: var(--panel-3);
 }
 
 .channel-item.active {
   background: var(--panel-3);
   color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.channel-item:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 .channel-hash {
   color: var(--muted-2);
   font-weight: 500;
-  width: 13px;
+  width: 16px;
+  flex: none;
   text-align: center;
 }
 
 .channel-item.active .channel-hash {
-  color: var(--accent-soft);
+  color: var(--muted);
+}
+
+.channel-name {
+  min-width: 0;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .channel-badge {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 var(--space-1);
   margin-left: auto;
+  border-radius: var(--radius-pill);
+  background: var(--panel-3);
   color: var(--muted-2);
-  font-size: 10px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
+}
+
+.channel-item.active .channel-badge {
+  background: var(--panel-2);
 }
 
 .sidebar-section {
@@ -332,18 +405,31 @@ a {
 .bot-list-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-3);
   width: 100%;
-  padding: 8px;
+  min-height: var(--space-8);
+  padding: var(--space-2);
   border: 0;
   background: transparent;
-  border-radius: 10px;
+  border-radius: var(--space-2);
+  color: var(--muted);
   text-align: left;
-  transition: background 0.14s ease;
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
 }
 
 .bot-list-item:hover {
-  background: color-mix(in srgb, var(--cream) 3.5%, transparent);
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.bot-list-item:active,
+.bot-list-item.active {
+  background: var(--panel-3);
+}
+
+.bot-list-item:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 .avatar {
@@ -374,12 +460,16 @@ a {
 }
 
 .bot-list-main {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   flex: 1;
 }
 
 .bot-list-name {
+  display: block;
   font-size: var(--text-sm);
+  line-height: var(--leading-tight);
   color: var(--text);
   white-space: nowrap;
   overflow: hidden;
@@ -387,7 +477,9 @@ a {
 }
 
 .bot-list-title {
-  font-size: 11px;
+  display: block;
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
   color: var(--muted-2);
   white-space: nowrap;
   overflow: hidden;
@@ -395,30 +487,59 @@ a {
 }
 
 .online-dot {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--green);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 10%, transparent);
   flex: none;
+}
+
+.online-dot.off {
+  background: var(--muted-2);
 }
 
 .sidebar-foot {
   margin-top: auto;
-  padding: 14px 6px 2px;
+  padding: var(--space-3) var(--space-1) 0;
   border-top: 1px solid var(--line-soft);
   color: var(--muted-2);
-  font-size: 11px;
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
   display: flex;
   align-items: center;
-  gap: 7px;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.foot-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--muted);
+}
+
+.foot-status.polling {
+  color: var(--amber);
 }
 
 .foot-dot {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--green);
+  flex: none;
+}
+
+.foot-status.polling .foot-dot {
+  background: var(--amber);
+}
+
+.foot-sep {
+  color: var(--muted-2);
+}
+
+.foot-meta {
+  color: var(--muted-2);
 }
 
 .sidebar-foot code {
@@ -2165,30 +2286,43 @@ body.modal-open {
 .brand-mark:not(:has(img)) .brand-fallback { display: grid; place-items: center; }
 
 .team-block {
-  padding: 0 6px 18px;
-  margin-bottom: 14px;
+  padding: 0 var(--space-2) var(--space-4);
+  margin-bottom: var(--space-4);
   border-bottom: 1px solid var(--line-soft);
 }
-.team-block .section-label { padding-left: 2px; }
-.team-switch-row { display: flex; gap: 7px; align-items: center; }
-.team-select {
+.team-block .section-label { padding-left: var(--space-1); }
+.team-switch-row { display: flex; gap: var(--space-2); align-items: center; }
+/* Select visuals come from the .select primitive; only the row sizing
+   (matching the 32px .icon-btn beside it) is local to the switcher. */
+.team-switch-row .team-select {
   flex: 1;
   min-width: 0;
-  border: 1px solid var(--line);
-  background: var(--panel-2);
-  color: var(--text);
-  border-radius: 9px;
-  padding: 7px 9px;
-  font-size: var(--text-xs);
+  height: 32px;
+  min-height: 32px;
+  padding: var(--space-1) var(--space-2);
   font-weight: 550;
-  outline: 0;
-  transition: border-color .14s ease;
 }
-.team-select:focus { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
-.team-select:disabled { opacity: .6; }
-.team-select option { background: var(--panel); color: var(--text); }
-.team-actions { display: flex; gap: 6px; margin-top: 8px; }
-.team-actions .btn { flex: 1; }
+.team-switch-row .team-select:focus {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+  box-shadow: var(--focus-ring);
+}
+.team-actions { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
+/* Quiet until hovered; the destructive action only turns red on hover. */
+.team-actions .btn {
+  flex: 1;
+  color: var(--muted-2);
+  background: transparent;
+  border-color: transparent;
+}
+.team-actions .btn:hover {
+  color: var(--text);
+  background: var(--panel-2);
+  border-color: transparent;
+}
+.team-actions .btn-danger:hover {
+  color: var(--red);
+  background: var(--red-dim);
+}
 
 .section-actions { display: inline-flex; gap: 4px; }
 
@@ -2205,19 +2339,22 @@ body.modal-open {
   padding: 0; font-size: inherit; text-decoration: underline;
 }
 .sidebar-link {
-  display: flex; align-items: center; gap: 7px;
+  display: flex; align-items: center; gap: var(--space-2);
   width: 100%;
-  margin-top: 8px;
+  min-height: 36px;
+  margin-top: var(--space-2);
   border: 1px solid var(--line-soft);
   background: transparent;
   color: var(--muted);
-  border-radius: 9px;
-  padding: 8px 10px;
+  border-radius: var(--space-2);
+  padding: var(--space-2) var(--space-3);
   font-size: var(--text-xs);
-  transition: color .14s ease, border-color .14s ease;
+  line-height: var(--leading-tight);
+  transition: color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
 }
-.sidebar-link:hover { color: var(--text); border-color: var(--line); }
-.sidebar-link span { color: var(--accent-soft); }
+.sidebar-link:hover { color: var(--text); border-color: var(--line); background: var(--panel-2); }
+.sidebar-link:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.sidebar-link .icon-slot { color: var(--accent-soft); }
 
 .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
 .field > span { font-size: var(--text-xs); color: var(--muted); font-weight: 550; }

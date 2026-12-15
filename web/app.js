@@ -477,6 +477,11 @@
     const channelList = $("#channelList");
     const channel = currentChannel();
     const teamChannels = channelsForCurrentTeam();
+    const channelCount = $("#channelCount");
+    if (channelCount) {
+      channelCount.textContent = teamChannels.length;
+      channelCount.hidden = !teamChannels.length;
+    }
     channelList.innerHTML = teamChannels.length
       ? teamChannels
           .map((item) => {
@@ -498,6 +503,11 @@
         }</div>`;
 
     const teamBots = botsForCurrentTeam();
+    const botCount = $("#botCount");
+    if (botCount) {
+      botCount.textContent = teamBots.length;
+      botCount.hidden = !teamBots.length;
+    }
     $("#botList").innerHTML = teamBots.length
       ? teamBots
           .map(
@@ -509,7 +519,7 @@
                 <span class="bot-list-name">${esc(bot.name)}</span>
                 <span class="bot-list-title">${esc(bot.title || "Bot")}</span>
               </span>
-              <span class="online-dot ${bot.enabled ? "" : "off"}" aria-label="${bot.enabled ? "Enabled" : "Disabled"}"></span>
+              <span class="online-dot ${bot.enabled ? "" : "off"}" role="img" aria-label="${bot.enabled ? "Enabled" : "Disabled"}"></span>
             </button>`
           )
           .join("")
