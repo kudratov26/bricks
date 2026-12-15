@@ -59,7 +59,6 @@ pub fn router(state: AppState) -> Router {
         .route("/healthz", get(health))
         .route("/api/state", get(get_state))
         .route("/api/events", get(events))
-        .route("/api/demo/run", post(run_demo))
         .route("/api/templates", get(list_templates))
         .route(
             "/api/templates/{handle}/install",
@@ -1001,14 +1000,6 @@ async fn post_message(
     }
     state.notify();
     Ok(Json(message))
-}
-
-async fn run_demo(AxumState(state): AxumState<AppState>) -> ApiResult<serde_json::Value> {
-    let message = state.engine.start_demo()?;
-    Ok(Json(json!({
-        "ok": true,
-        "message": message,
-    })))
 }
 
 #[derive(Debug, Deserialize)]

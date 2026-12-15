@@ -158,8 +158,13 @@ impl Engine {
         Ok(triggered)
     }
 
-    /// Trigger the built-in cross-team demo. Chief delegates to support and
-    /// invoice; both pause on an external email approval.
+    /// Trigger the cross-team flow used by integration tests and the mock
+    /// provider. Chief delegates to support and invoice; both pause on an
+    /// external email approval.
+    ///
+    /// This is a test and mock-provider entry point, not a UI feature: the
+    /// guided-demo web experience and its API route were removed, so nothing
+    /// in the shipped UI calls this.
     pub fn start_demo(self: &Arc<Self>) -> Result<Message> {
         let state = self.store.snapshot()?;
         let general = state
