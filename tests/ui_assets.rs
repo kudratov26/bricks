@@ -1471,3 +1471,243 @@ fn app_js_hides_decorative_marks_and_announces_states_once() {
         ".typing-bar must stay visually subtle in the muted small-text tokens"
     );
 }
+
+/// The `#rrggbb` value of a `--name` token in web/app.css, as 0-255 channels.
+fn token_rgb(name: &str) -> [f64; 3] {
+    let marker = format!("{name}: #");
+    let start = APP_CSS
+        .find(&marker)
+        .unwrap_or_else(|| panic!("web/app.css must define the {name} hex token"));
+    let hex = &APP_CSS[start + marker.len()..start + marker.len() + 6];
+    [0usize, 2, 4]
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).expect("token hex must be valid") as f64)
+}
+
+/// The `rgba()` value of a `--name` token in web/app.css.
+fn token_rgba(name: &str) -> ([f64; 3], f64) {
+    let marker = format!("{name}: rgba(");
+    let start = APP_CSS
+        .find(&marker)
+        .unwrap_or_else(|| panic!("web/app.css must define the {name} rgba token"));
+    let rest = &APP_CSS[start + marker.len()..];
+    let end = rest.find(')').expect("rgba token must close");
+    let parts: Vec<&str> = rest[..end].split(',').collect();
+    assert_eq!(parts.len(), 4, "{name} rgba token must have four channels");
+    let channel = |index: usize| {
+        parts[index]
+            .trim()
+            .parse::<f64>()
+            .unwrap_or_else(|_| panic!("{name} rgba channel {index} must be numeric"))
+    };
+    ([channel(0), channel(1), channel(2)], channel(3))
+}
+
+fn relative_luminance(rgb: [f64; 3]) -> f64 {
+    let linear = rgb.map(|channel| {
+        let c = channel / 255.0;
+        if c <= 0.03928 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    });
+    0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+}
+
+fn contrast_ratio(a: [f64; 3], b: [f64; 3]) -> f64 {
+    let (la, lb) = (relative_luminance(a), relative_luminance(b));
+    let (hi, lo) = if la >= lb { (la, lb) } else { (lb, la) };
+    (hi + 0.05) / (lo + 0.05)
+}
+
+fn assert_contrast(fg: &str, bg: &str, minimum: f64) {
+    let ratio = contrast_ratio(token_rgb(fg), token_rgb(bg));
+    assert!(
+        ratio >= minimum,
+        "{fg} on {bg} must be at least {minimum}:1, computed {ratio:.2}:1"
+    );
+}
+
+/// Contrast of `fg` text on the translucent `dim` tint composited over `surface`.
+fn assert_contrast_on_dim(fg: &str, dim: &str, surface: &str, minimum: f64) {
+    let (dim_rgb, alpha) = token_rgba(dim);
+    let surface_rgb = token_rgb(surface);
+    let mut blended = [0.0f64; 3];
+    for (i, channel) in blended.iter_mut().enumerate() {
+        *channel = alpha * dim_rgb[i] + (1.0 - alpha) * surface_rgb[i];
+    }
+    let ratio = contrast_ratio(token_rgb(fg), blended);
+    assert!(
+        ratio >= minimum,
+        "{fg} on {dim} over {surface} must be at least {minimum}:1, computed {ratio:.2}:1"
+    );
+}
+
+#[test]
+fn text_tokens_meet_wcag_contrast_on_their_surfaces() {
+    // Primary text is AAA (7:1) on every surface it renders on.
+    for surface in ["--bg", "--bg-soft", "--panel", "--panel-2"] {
+        assert_contrast("--text", surface, 7.0);
+    }
+    // Cream is the strong-emphasis text color on the same dark surfaces.
+    for surface in ["--bg", "--panel", "--panel-2"] {
+        assert_contrast("--cream", surface, 7.0);
+    }
+    // Secondary text is AA (4.5:1) on the panels, and on the surfaces
+    // behind hover and popover states (--bg-soft rails, --panel-3) too.
+    for text in ["--muted", "--muted-2"] {
+        for surface in ["--bg", "--bg-soft", "--panel", "--panel-2", "--panel-3"] {
+            assert_contrast(text, surface, 4.5);
+        }
+    }
+    // Status and accent colors carry text (pills, chips, decisions,
+    // toasts, timeline icons), so they must clear 4.5:1 as text, not only
+    // as fills.
+    for text in [
+        "--green",
+        "--amber",
+        "--red",
+        "--blue",
+        "--accent",
+        "--accent-soft",
+    ] {
+        for surface in ["--bg", "--bg-soft", "--panel", "--panel-2", "--panel-3"] {
+            assert_contrast(text, surface, 4.5);
+        }
+    }
+    // The *-dim tokens are translucent tints of their status color over a
+    // surface; status text on its own dim fill (status pills, run chips,
+    // decision badges, error boxes) must still clear 4.5:1 on the surfaces
+    // those elements actually sit on.
+    for (text, dim) in [
+        ("--green", "--green-dim"),
+        ("--amber", "--amber-dim"),
+        ("--red", "--red-dim"),
+        ("--blue", "--blue-dim"),
+        ("--accent", "--accent-dim"),
+        ("--accent-soft", "--accent-dim"),
+    ] {
+        for surface in ["--bg", "--bg-soft", "--panel", "--panel-2"] {
+            assert_contrast_on_dim(text, dim, surface, 4.5);
+        }
+    }
+    // Accent fills carry the dark --on-accent text token, never cream:
+    // cream on --accent computed to about 2.1:1. This covers the lighter
+    // --accent-soft hover fill on primary buttons too.
+    assert_contrast("--on-accent", "--accent", 4.5);
+    assert_contrast("--on-accent", "--accent-soft", 4.5);
+    let primary = css_rule_block(APP_CSS, ".btn-accent {");
+    assert!(
+        primary.contains("background: var(--accent)")
+            && primary.contains("color: var(--on-accent)"),
+        ".btn-primary must put --on-accent text on the --accent fill"
+    );
+    assert!(
+        css_rule_block(APP_CSS, ".brand-mark {").contains("color: var(--on-accent)"),
+        ".brand-mark must put --on-accent text on its --accent fill"
+    );
+    assert!(
+        css_rule_block(APP_CSS, ".tab-count {").contains("color: var(--on-accent)"),
+        ".tab-count must put --on-accent text on its --accent fill"
+    );
+}
+
+#[test]
+fn reduced_motion_block_and_focus_ring_are_enforced() {
+    // Reduced motion: transitions and animations become near-instant and
+    // smooth scrolling turns off, while end states still apply (the
+    // block lands after every component rule, so it wins).
+    let start = APP_CSS
+        .find("@media (prefers-reduced-motion: reduce)")
+        .expect("web/app.css must define a prefers-reduced-motion block");
+    let reduced = &APP_CSS[start..];
+    for fragment in [
+        "animation-duration: 0.01ms !important",
+        "animation-iteration-count: 1 !important",
+        "transition-duration: 0.01ms !important",
+        "scroll-behavior: auto !important",
+    ] {
+        assert!(
+            reduced.contains(fragment),
+            "the reduced-motion block must include {fragment} so state changes stay visible without travel"
+        );
+    }
+
+    // The focus ring is a solid accent ring offset by a --bg gap. At the
+    // old 12% alpha tint it blended to roughly 1.2:1 against --panel and
+    // was effectively invisible; a focus indicator needs 3:1 non-text
+    // contrast against the surfaces it sits on.
+    assert!(
+        APP_CSS.contains("--focus-ring: 0 0 0 2px var(--bg), 0 0 0 5px var(--accent)"),
+        "--focus-ring must be a solid --accent ring offset by a --bg gap"
+    );
+    for surface in ["--bg", "--panel", "--panel-2", "--panel-3"] {
+        let ratio = contrast_ratio(token_rgb("--accent"), token_rgb(surface));
+        assert!(
+            ratio >= 3.0,
+            "--accent focus ring on {surface} must clear 3:1, computed {ratio:.2}:1"
+        );
+    }
+    // Elements without their own :focus-visible rule fall back to the
+    // global solid outline with an offset.
+    let global = css_rule_block(APP_CSS, "*:focus-visible");
+    assert!(
+        global.contains("outline: 2px solid var(--accent)")
+            && global.contains("outline-offset: 2px"),
+        "*:focus-visible must give every other interactive element a solid accent outline with an offset"
+    );
+    assert!(
+        APP_CSS.matches(":focus-visible").count() >= 12,
+        "the component :focus-visible rules plus the global fallback must cover the interactive primitives"
+    );
+
+    // outline: none/0 may only remove the default outline when the same
+    // stylesheet replaces it: either the same rule sets the --focus-ring
+    // shadow (the component :focus-visible rules), or the rule is a base
+    // input rule whose :focus companion sets the ring (the composer
+    // textarea is ringed by .composer:focus-within).
+    let companions: [(&str, &str); 3] = [
+        (".composer textarea", ".composer:focus-within"),
+        (".input, .select, .textarea", ".input:focus,"),
+        (".field input, .field textarea", ".field input:focus,"),
+    ];
+    let mut audited = 0;
+    let mut violations = Vec::new();
+    for chunk in APP_CSS.split('}') {
+        let Some(brace) = chunk.rfind('{') else {
+            continue;
+        };
+        let declarations = &chunk[brace + 1..];
+        if !declarations.contains("outline: none") && !declarations.contains("outline: 0") {
+            continue;
+        }
+        audited += 1;
+        if declarations.contains("box-shadow: var(--focus-ring)") {
+            continue;
+        }
+        let selector_start = chunk[..brace].rfind('{').map(|i| i + 1).unwrap_or(0);
+        let raw_selector = &chunk[selector_start..brace];
+        // A comment heading the rule rides along in the same chunk; the
+        // selector is whatever follows the last comment close.
+        let raw_selector = raw_selector.rsplit("*/").next().unwrap_or(raw_selector);
+        let selector = raw_selector
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let replaced = companions.iter().any(|(base, companion)| {
+            selector.as_str() == *base
+                && css_rule_block(APP_CSS, companion).contains("box-shadow: var(--focus-ring)")
+        });
+        if !replaced {
+            violations.push(selector);
+        }
+    }
+    assert!(
+        violations.is_empty(),
+        "outline removal must be replaced by the --focus-ring shadow in the same rule or a companion :focus rule, found: {violations:?}"
+    );
+    assert!(
+        audited >= 12,
+        "the outline audit must cover the component focus rules, found only {audited}"
+    );
+}

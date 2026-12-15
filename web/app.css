@@ -16,11 +16,12 @@
   --line-soft: #1f1f25;
   --text: #f2f2f5;
   --muted: #a1a1ad;
-  --muted-2: #70707d;
+  --muted-2: #8e8e9a;
   --cream: #ffffff;
   --accent: #8ab4ff;
   --accent-soft: #a9c7ff;
   --accent-dim: rgba(138, 180, 255, 0.12);
+  --on-accent: #0a0a0c;
   --green: #6ec999;
   --green-dim: rgba(110, 201, 153, 0.12);
   --amber: #e3b341;
@@ -47,7 +48,7 @@
   --ease: ease;
   --dur-fast: 120ms;
   --dur: 180ms;
-  --focus-ring: 0 0 0 3px var(--accent-dim);
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 5px var(--accent);
   --text-xs: 12px;
   --text-sm: 13px;
   --text-base: 14px;
@@ -184,7 +185,7 @@ a {
   font-weight: 800;
   font-size: var(--text-lg);
   line-height: var(--leading-tight);
-  color: var(--cream);
+  color: var(--on-accent);
   background: var(--accent);
   letter-spacing: -0.04em;
 }
@@ -1246,7 +1247,7 @@ a {
   line-height: var(--leading-tight);
   color: inherit;
   opacity: 0.75;
-  border: 1px solid color-mix(in srgb, var(--cream) 35%, transparent);
+  border: 1px solid color-mix(in srgb, var(--on-accent) 35%, transparent);
   border-radius: var(--space-1);
   padding: 1px var(--space-1);
 }
@@ -1296,7 +1297,7 @@ a {
   margin-left: 4px;
   border-radius: 20px;
   background: var(--accent);
-  color: var(--cream);
+  color: var(--on-accent);
   font-size: 9px;
   vertical-align: 1px;
   font-variant-numeric: tabular-nums;
@@ -2779,12 +2780,12 @@ body.drawer-open {
   resize: vertical;
   transition: border-color .14s ease;
 }
-.field input:focus, .field textarea:focus { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
+.field input:focus, .field textarea:focus { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); box-shadow: var(--focus-ring); }
 .field input::placeholder, .field textarea::placeholder { color: var(--muted-2); }
 .muted { color: var(--muted-2); }
 
 /* subtle scrollbars & focus */
-*:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 1px; border-radius: 4px; }
+*:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 
 /* ---------- Primitives (Phase 02) ----------
    Reusable controls shared by every surface, built on the Phase 01
@@ -2824,7 +2825,7 @@ body.drawer-open {
 .btn-accent {
   background: var(--accent);
   border-color: var(--accent);
-  color: var(--cream);
+  color: var(--on-accent);
 }
 
 .btn-secondary {
@@ -3437,5 +3438,24 @@ body.drawer-open {
 
   .switch.on .switch-thumb {
     transform: translateX(32px);
+  }
+}
+
+/* ---------- reduced motion (Phase 06) ----------
+   Motion becomes near-instant while end states still apply: animations
+   run once for 0.01ms and land on their final keyframe (fade/pop/toast
+   end visible, blink dots settle to static dots), drawer transforms and
+   hover transitions jump straight to the new state, and smooth scrolling
+   turns off. State changes themselves (open drawer, badge, switch) never
+   depended on the animation, so nothing is lost but the travel. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
   }
 }
