@@ -93,6 +93,7 @@ async fn main() -> Result<()> {
                 .route("/", get(bricks::ui::index))
                 .route("/app.css", get(bricks::ui::css))
                 .route("/app.js", get(bricks::ui::js))
+                .route("/icons.js", get(bricks::ui::icons_js))
                 .route("/fonts/inter-variable.woff2", get(bricks::ui::font))
                 .nest_service("/assets", tower_http::services::ServeDir::new("web/assets"))
                 .layer(TraceLayer::new_for_http());
