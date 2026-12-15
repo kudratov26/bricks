@@ -1,6 +1,7 @@
 use std::path::Path;
 
 const APP_CSS: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/web/app.css"));
+const APP_JS: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/web/app.js"));
 const ICONS_JS: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/web/icons.js"));
 const INDEX_HTML: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/web/index.html"));
 const UI_RS: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/ui.rs"));
@@ -8,6 +9,18 @@ const MAIN_RS: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/mai
 
 fn manifest_path(rel: &str) -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(rel)
+}
+
+/// The rule block starting at `selector`, up to its closing brace.
+fn css_rule_block<'a>(css: &'a str, selector: &str) -> &'a str {
+    let Some(start) = css.find(selector) else {
+        panic!("web/app.css must define a rule for {selector}");
+    };
+    let rest = &css[start..];
+    let Some(end) = rest.find('}') else {
+        panic!("web/app.css rule for {selector} must close with a brace");
+    };
+    &rest[..end]
 }
 
 #[test]
@@ -214,5 +227,65 @@ fn ui_rs_embeds_icons_js_and_main_rs_serves_it() {
     assert!(
         MAIN_RS.contains(r#".route("/icons.js", get(bricks::ui::icons_js))"#),
         "src/main.rs must register the /icons.js route"
+    );
+}
+
+#[test]
+fn app_css_defines_readable_measure_for_message_text() {
+    assert!(
+        APP_CSS.contains("--measure: 72ch"),
+        "web/app.css must define the --measure readable-measure token"
+    );
+    let block = css_rule_block(APP_CSS, ".message-text {");
+    assert!(
+        block.contains("max-width: var(--measure)"),
+        ".message-text must cap its width at var(--measure)"
+    );
+}
+
+#[test]
+fn app_css_composer_focus_within_uses_focus_ring() {
+    let block = css_rule_block(APP_CSS, ".composer:focus-within");
+    assert!(
+        block.contains("box-shadow: var(--focus-ring)"),
+        ".composer:focus-within must apply the --focus-ring token"
+    );
+}
+
+#[test]
+fn app_js_escapes_markdown_before_inline_replacements() {
+    assert!(
+        APP_JS.contains("function esc(value)"),
+        "web/app.js must define the esc() escaping helper"
+    );
+    let start = APP_JS
+        .find("function inlineMarkdown(raw)")
+        .expect("web/app.js must define inlineMarkdown");
+    let end = APP_JS[start..]
+        .find("function renderMarkdown(raw)")
+        .expect("web/app.js must define renderMarkdown after inlineMarkdown")
+        + start;
+    let inline = &APP_JS[start..end];
+    let esc_pos = inline
+        .find("let text = esc(raw);")
+        .expect("inlineMarkdown must escape the raw text before inline replacements");
+    let replace_pos = inline
+        .find(".replace(")
+        .expect("inlineMarkdown must apply inline replacements after escaping");
+    assert!(
+        esc_pos < replace_pos,
+        "inlineMarkdown must run esc(raw) before any inline replacement so user HTML cannot become markup"
+    );
+    assert!(
+        APP_JS.contains(r##"esc(code.join("\n"))"##),
+        "renderMarkdown must escape fenced code block contents"
+    );
+    assert!(
+        APP_JS.contains("${renderMarkdown(message.text)}"),
+        "messages must render their text through renderMarkdown"
+    );
+    assert!(
+        !APP_JS.contains("${message.text}"),
+        "messages must never interpolate raw message text into HTML"
     );
 }
