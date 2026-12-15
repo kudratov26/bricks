@@ -1,6 +1,7 @@
 use std::path::Path;
 
 const APP_CSS: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/web/app.css"));
+const ICONS_JS: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/web/icons.js"));
 const INDEX_HTML: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/web/index.html"));
 const UI_RS: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/ui.rs"));
 const MAIN_RS: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/main.rs"));
@@ -102,5 +103,116 @@ fn vendored_font_is_embedded_and_served_when_present() {
     assert!(
         bytes.starts_with(b"wOF2"),
         "vendored font should be a real woff2 file"
+    );
+}
+
+#[test]
+fn icons_js_is_present_and_defines_the_icon_set() {
+    assert!(
+        manifest_path("web/icons.js").exists(),
+        "web/icons.js must exist"
+    );
+    assert!(
+        ICONS_JS.contains("window.bricksIcon"),
+        "web/icons.js must define window.bricksIcon"
+    );
+    // Every name the template and app.js can request (the representative
+    // subset plus, close, menu, send and check is part of this list).
+    // Hyphenated names are quoted keys in the lookup object.
+    for name in [
+        "plus",
+        "close",
+        "menu",
+        "send",
+        "check",
+        "alert",
+        "clock",
+        "play",
+        "trash",
+        "settings",
+        "folder",
+        "file",
+        "bot",
+        "team",
+        "history",
+        "refresh",
+        "chevron-right",
+        "chevron-down",
+        "chevron-up",
+        "copy",
+        "external",
+        "search",
+        "mail",
+        "book",
+        "spark",
+        "pause",
+    ] {
+        assert!(
+            ICONS_JS.contains(&format!("{name}:")) || ICONS_JS.contains(&format!("\"{name}\":")),
+            "web/icons.js must define the {name} icon"
+        );
+    }
+    for fragment in [
+        r#"viewBox="0 0 24 24""#,
+        r#"stroke="currentColor""#,
+        r#"stroke-width="1.5""#,
+        r#"aria-hidden="true""#,
+    ] {
+        assert!(
+            ICONS_JS.contains(fragment),
+            "web/icons.js icon markup must include {fragment}"
+        );
+    }
+}
+
+#[test]
+fn index_html_loads_icons_js_before_app_js_without_icon_glyphs() {
+    let icons_pos = INDEX_HTML
+        .find(r#"<script src="/icons.js"></script>"#)
+        .expect("web/index.html must load /icons.js");
+    let app_pos = INDEX_HTML
+        .find(r#"<script src="/app.js"></script>"#)
+        .expect("web/index.html must load /app.js");
+    assert!(
+        icons_pos < app_pos,
+        "web/index.html must load /icons.js before /app.js so bricksIcon is defined"
+    );
+    for glyph in ["☰", "＋", "×", "✕"] {
+        assert!(
+            !INDEX_HTML.contains(glyph),
+            "web/index.html must not use the {glyph} glyph as an icon"
+        );
+    }
+}
+
+#[test]
+fn app_css_defines_primitives_and_focus_ring() {
+    for selector in [
+        ":focus-visible",
+        ".btn-primary",
+        ".icon-btn",
+        ".empty-state",
+        "--focus-ring",
+    ] {
+        assert!(
+            APP_CSS.contains(selector),
+            "web/app.css must define {selector}"
+        );
+    }
+    assert!(
+        APP_CSS.contains("box-shadow: var(--focus-ring)"),
+        "web/app.css primitives must apply the --focus-ring token on focus"
+    );
+}
+
+#[test]
+fn ui_rs_embeds_icons_js_and_main_rs_serves_it() {
+    assert!(
+        UI_RS.contains(r#"include_str!("../web/icons.js")"#),
+        "src/ui.rs must embed web/icons.js via include_str! so it is served from the binary"
+    );
+    assert!(
+        MAIN_RS.contains(r#".route("/icons.js", get(bricks::ui::icons_js))"#),
+        "src/main.rs must register the /icons.js route"
     );
 }
