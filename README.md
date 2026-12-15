@@ -34,10 +34,23 @@ Milestones are committed individually:
 cargo run -- serve
 ```
 
+On first boot (a brand-new data directory, or an empty one) this seeds a
+realistic workspace - an Operations team, its channels, the template bots, a
+short recent conversation, and completed runs - so the UI opens populated
+rather than empty. The same happens on a fresh Docker volume with no extra
+steps. To start empty instead:
+
+```bash
+cargo run -- serve --no-seed
+```
+
+`--seed` remains available to force-seed on any boot (seeding is idempotent),
+as does the standalone `cargo run -- seed` subcommand.
+
 Then open <http://127.0.0.1:8787> or drive the API:
 
 ```bash
-# Fresh start: no demo data. Create a team + bot, or install a template:
+# Add your own team + bot on top of the seeded workspace:
 curl -X POST http://127.0.0.1:8787/api/teams -H 'content-type: application/json' -d '{"name":"My Team"}'
 curl -X POST http://127.0.0.1:8787/api/bots -H 'content-type: application/json' -d '{"name":"My Bot"}'
 

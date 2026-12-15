@@ -31,11 +31,16 @@ enum Command {
         /// Directory for state and bot computers.
         #[arg(long, env = "BRICKS_DATA_DIR", default_value = ".bricks")]
         data_dir: PathBuf,
-        /// Install/refresh the demo workspace on startup.
-        #[arg(long)]
+        /// Force-seed the first-run workspace on startup. A brand-new or
+        /// empty workspace is seeded automatically; use --no-seed to start
+        /// empty instead.
+        #[arg(long, conflicts_with = "no_seed")]
         seed: bool,
+        /// Start empty: do not seed a brand-new or empty workspace on this boot.
+        #[arg(long)]
+        no_seed: bool,
     },
-    /// Initialize the data directory with the demo workspace.
+    /// Initialize the data directory with the seeded first-run workspace.
     Seed {
         #[arg(long, env = "BRICKS_DATA_DIR", default_value = ".bricks")]
         data_dir: PathBuf,
@@ -63,24 +68,23 @@ async fn main() -> Result<()> {
         port: 8787,
         data_dir: PathBuf::from(".bricks"),
         seed: false,
+        no_seed: false,
     }) {
         Command::Serve {
             bind,
             port,
             data_dir,
             seed: force_seed,
+            no_seed,
         } => {
-            let (store, registry) = init_workspace(&data_dir)?;
-            // Demo data is opt-in only; a fresh Bricks starts empty.
-            if force_seed {
-                let report = seed::seed(&store, &registry)?;
-                info!(
-                    installed_bots = report.installed_bots,
-                    channels = report.channels,
-                    messages = report.messages,
-                    "demo workspace seeded (opt-in)"
-                );
-            }
+            let seed_mode = if no_seed {
+                SeedMode::Never
+            } else if force_seed {
+                SeedMode::Force
+            } else {
+                SeedMode::FirstBoot
+            };
+            let (store, registry) = init_workspace(&data_dir, seed_mode)?;
             let config = Config::from_env()?;
             let llm = config.build_provider()?;
             let (tx, _) = broadcast::channel(128);
@@ -106,8 +110,7 @@ async fn main() -> Result<()> {
             axum::serve(listener, app).await?;
         }
         Command::Seed { data_dir } => {
-            let (store, registry) = init_workspace(&data_dir)?;
-            seed::seed(&store, &registry)?;
+            let (store, registry) = init_workspace(&data_dir, SeedMode::Force)?;
             let snapshot = store.snapshot()?;
             println!(
                 "Seeded {} with {} bots, {} channels, {} messages",
@@ -122,9 +125,51 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
-fn init_workspace(data_dir: &Path) -> Result<(Arc<Store>, Arc<TemplateRegistry>)> {
-    let (store, _is_new) = Store::load_or_init(data_dir)?;
+/// Whether (and when) a workspace should be seeded while it initializes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SeedMode {
+    /// Seed only on first boot: a brand-new data directory, or a state file
+    /// with no teams, bots, channels, or messages.
+    FirstBoot,
+    /// Seed unconditionally. Seeding is idempotent, so this only fills in
+    /// anything missing.
+    Force,
+    /// Never seed; start with whatever is already in the data directory.
+    Never,
+}
+
+fn init_workspace(
+    data_dir: &Path,
+    seed_mode: SeedMode,
+) -> Result<(Arc<Store>, Arc<TemplateRegistry>)> {
+    let (store, is_new) = Store::load_or_init(data_dir)?;
     let registry = TemplateRegistry::builtins()?;
-    // No demo data is injected; a fresh workspace starts empty.
-    Ok((Arc::new(store), Arc::new(registry)))
+    let store = Arc::new(store);
+    let should_seed = match seed_mode {
+        SeedMode::Force => true,
+        SeedMode::Never => false,
+        SeedMode::FirstBoot => is_new || workspace_is_empty(&store)?,
+    };
+    if should_seed {
+        let report = seed::seed(&store, &registry)?;
+        info!(
+            installed_bots = report.installed_bots,
+            teams = report.teams,
+            channels = report.channels,
+            messages = report.messages,
+            runs = report.runs,
+            "first-run workspace seeded"
+        );
+    }
+    Ok((store, Arc::new(registry)))
+}
+
+/// True when the workspace has no teams, bots, channels, or messages yet -
+/// for example a state file created by an earlier `--no-seed` boot.
+fn workspace_is_empty(store: &Store) -> Result<bool> {
+    let state = store.snapshot()?;
+    Ok(state.teams.is_empty()
+        && state.bots.is_empty()
+        && state.channels.is_empty()
+        && state.messages.is_empty())
 }
