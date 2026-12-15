@@ -46,10 +46,10 @@
             <span data-icon="plus"></span>
           </button>
         </div>
-        <div id="channelList" role="list"></div>
+        <div id="channelList"></div>
       </nav>
 
-      <div class="sidebar-section">
+      <section class="sidebar-section" aria-label="Teammates">
         <div class="section-label">
           <span class="section-label-main"><span>Teammates</span><span class="section-count" id="botCount" hidden></span></span>
           <span class="section-actions">
@@ -58,12 +58,12 @@
             </button>
           </span>
         </div>
-        <div class="bot-list" id="botList" role="list"></div>
+        <div class="bot-list" id="botList"></div>
         <button class="sidebar-link" data-action="open-templates">
           <span class="icon-slot" data-icon="spark"></span>
           <span>Install from templates</span>
         </button>
-      </div>
+      </section>
 
       <div class="sidebar-foot" id="sidebarFoot"></div>
     </aside>
@@ -81,14 +81,14 @@
           <div class="member-row" id="memberRow"></div>
         </div>
         <div class="head-actions">
-          <span class="live-pill" id="livePill" role="status"><i></i> Live</span>
+          <span class="live-pill" id="livePill" role="status"><i aria-hidden="true"></i> Live</span>
           <button class="icon-btn only-mobile" data-action="toggle-ops" aria-expanded="false" aria-controls="ops" aria-label="Operations" title="Operations">
             <span data-icon="settings"></span>
           </button>
         </div>
       </header>
 
-      <section class="messages" id="messageList" role="log" aria-live="polite" aria-label="Conversation">
+      <section class="messages" id="messageList" role="log" aria-live="polite" aria-label="Conversation" tabindex="-1">
         <div class="loading-state" role="status">
           <span class="loading-dot"></span>
           <span class="loading-dot"></span>
@@ -100,7 +100,7 @@
       <div class="typing-bar" id="typingBar" role="status" aria-live="polite" hidden></div>
 
       <footer class="composer-wrap">
-        <div class="mention-bar" id="mentionBar" aria-label="Mention a teammate"></div>
+        <div class="mention-bar" id="mentionBar" role="group" aria-label="Mention a teammate"></div>
         <div class="composer-anchor">
           <div class="mention-popover" id="mentionPopover" role="listbox" aria-label="Mention a teammate" hidden></div>
           <form class="composer" id="composer">
@@ -122,9 +122,9 @@
     <aside class="ops" id="ops" aria-label="Operations">
       <div class="ops-head">
         <div class="tabs" id="opsTabs" role="tablist" aria-label="Operations">
-          <button role="tab" id="ops-tab-review" data-tab="review" aria-controls="opsBody" aria-selected="true" tabindex="0" class="tab active">Review</button>
-          <button role="tab" id="ops-tab-activity" data-tab="activity" aria-controls="opsBody" aria-selected="false" tabindex="-1" class="tab">Activity</button>
-          <button role="tab" id="ops-tab-team" data-tab="team" aria-controls="opsBody" aria-selected="false" tabindex="-1" class="tab">Team</button>
+          <button type="button" role="tab" id="ops-tab-review" data-tab="review" aria-controls="opsBody" aria-selected="true" tabindex="0" class="tab active">Review</button>
+          <button type="button" role="tab" id="ops-tab-activity" data-tab="activity" aria-controls="opsBody" aria-selected="false" tabindex="-1" class="tab">Activity</button>
+          <button type="button" role="tab" id="ops-tab-team" data-tab="team" aria-controls="opsBody" aria-selected="false" tabindex="-1" class="tab">Team</button>
         </div>
         <button class="icon-btn only-mobile" data-action="close-panels" aria-label="Close operations">
           <span data-icon="close"></span>

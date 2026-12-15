@@ -1315,3 +1315,159 @@ fn mention_autocomplete_and_list_rows_are_keyboard_operable() {
         );
     }
 }
+
+#[test]
+fn index_html_landmarks_live_regions_and_button_names() {
+    for fragment in [
+        r##"<aside class="sidebar" id="sidebar" aria-label="Workspace">"##,
+        r##"<nav class="channel-nav" id="channelNav" aria-label="Channels">"##,
+        r##"<section class="sidebar-section" aria-label="Teammates">"##,
+        r##"<main class="main" id="main">"##,
+        r##"<aside class="ops" id="ops" aria-label="Operations">"##,
+        r##"<form class="composer" id="composer">"##,
+        r##"<label class="sr-only" for="composerInput">Message the channel</label>"##,
+        r##"id="mentionBar" role="group" aria-label="Mention a teammate""##,
+        r##"class="brand-mark" role="img" aria-label="Bricks""##,
+        r##"<img src="/assets/bricks-mark.svg" alt="">"##,
+        r##"<a class="skip-link" href="#messageList">Skip to conversation</a>"##,
+        r##"id="messageList" role="log" aria-live="polite" aria-label="Conversation" tabindex="-1""##,
+        r##"id="typingBar" role="status""##,
+        r##"id="toastRoot" aria-live="polite""##,
+    ] {
+        assert!(
+            INDEX_HTML.contains(fragment),
+            "web/index.html must include {fragment} so the workspace landmarks, composer label and live regions are announced"
+        );
+    }
+    // The channel and teammate containers hold buttons, not listitems, so a
+    // list role on them would misreport the contents; the labelled nav and
+    // section landmarks carry the grouping instead.
+    assert!(
+        !INDEX_HTML.contains(r##"role="list""##),
+        "web/index.html must not put role=list on containers whose children are buttons"
+    );
+
+    // Every static button names itself with visible text or an accessible
+    // name, so icon-only controls are never announced as bare buttons.
+    let mut rest = INDEX_HTML;
+    let mut buttons = 0;
+    while let Some(start) = rest.find("<button") {
+        let after = &rest[start..];
+        let Some(open_end) = after.find('>') else {
+            panic!("web/index.html button opening tag must close");
+        };
+        let open_tag = &after[..open_end];
+        let Some(close) = after.find("</button>") else {
+            panic!("web/index.html button {open_tag} must close");
+        };
+        let inner = &after[open_end + 1..close];
+        let mut text = String::new();
+        let mut in_tag = false;
+        for ch in inner.chars() {
+            match ch {
+                '<' => in_tag = true,
+                '>' => in_tag = false,
+                _ if !in_tag => text.push(ch),
+                _ => {}
+            }
+        }
+        assert!(
+            open_tag.contains("aria-label")
+                || open_tag.contains("aria-labelledby")
+                || !text.trim().is_empty(),
+            "every static <button> must have visible text or an accessible name, found {open_tag}"
+        );
+        buttons += 1;
+        rest = &after[close + "</button>".len()..];
+    }
+    assert!(
+        buttons >= 10,
+        "the static button audit must cover the whole shell, found only {buttons} buttons"
+    );
+}
+
+#[test]
+fn app_js_hides_decorative_marks_and_announces_states_once() {
+    // Avatars are emoji or initials beside a visible name: decorative, so
+    // they stay out of the accessibility tree everywhere they render.
+    let avatars = js_segment("function botAvatar(bot, size", "function currentTeam()");
+    assert!(
+        avatars.contains(r##"class="avatar ${size}" aria-hidden="true""##),
+        "botAvatar and userAvatar must render aria-hidden decorative avatars"
+    );
+    assert_eq!(
+        APP_JS.matches("mini-avatar").count(),
+        APP_JS
+            .matches(r##"class="mini-avatar" aria-hidden="true""##)
+            .count(),
+        "every mini-avatar span must be aria-hidden so emoji avatars do not pollute button names"
+    );
+    assert!(
+        ICONS_JS.contains(r##"aria-hidden="true" focusable="false""##),
+        "web/icons.js must keep decorative SVG icons out of the tab order and accessibility tree"
+    );
+
+    // Counts and presence the eye reads from badges and dots are announced
+    // as sr-only text; generic elements ignore aria-label, so the badge
+    // cannot carry its meaning that way.
+    let sidebar = js_segment("function renderSidebar()", "function renderSidebarFooter()");
+    for fragment in [
+        r##"class="channel-badge" aria-hidden="true""##,
+        r##"class="sr-only">${count} bot"##,
+        "in channel",
+        r##"class="online-dot ${bot.enabled ? "" : "off"}" aria-hidden="true""##,
+        r##"class="sr-only">${bot.enabled ? "enabled" : "disabled"}</span>"##,
+        r##"'aria-current="true"'"##,
+    ] {
+        assert!(
+            sidebar.contains(fragment),
+            "renderSidebar must include {fragment} so the active channel and bot presence are announced as text"
+        );
+    }
+    assert!(
+        !sidebar.contains(r##"channel-badge" aria-label"##),
+        "renderSidebar must not put aria-label on the generic channel badge span, where it is ignored"
+    );
+    assert!(
+        !APP_JS.contains(r##"role="separator""##),
+        "web/app.js must not mark the dated day divider as a separator, which would swallow its label"
+    );
+
+    // Every modal section is built through dialogAttrs, so role, aria-modal
+    // and the labelledby title cannot be forgotten on a new modal.
+    assert_eq!(
+        APP_JS.matches("<section ${dialogAttrs").count(),
+        8,
+        "every modal renderer must open its dialog through dialogAttrs"
+    );
+    assert!(
+        APP_JS.contains(r##"data-action="close-modal" aria-label="Close dialog""##),
+        "the modal close icon button must carry an accessible name"
+    );
+
+    // Error toasts interrupt, ordinary toasts stay polite, under the
+    // aria-live region declared in index.html.
+    let toast = js_segment("function toast(message, kind", "function updateLive()");
+    assert!(
+        toast.contains(r##"kind === "error" ? "alert" : "status""##),
+        "toast must use role=alert for errors and role=status otherwise"
+    );
+
+    // The typing indicator repaints only when its text changes, so a screen
+    // reader hears each state once instead of on every refresh.
+    let typing = js_segment("function renderTyping()", "function renderMentions()");
+    for fragment in [
+        "bar.dataset.state === text",
+        "typing-dots\" aria-hidden=\"true\"",
+    ] {
+        assert!(
+            typing.contains(fragment),
+            "renderTyping must include {fragment} so the indicator is announced once per change"
+        );
+    }
+    let bar = css_rule_block(APP_CSS, ".typing-bar {");
+    assert!(
+        bar.contains("color: var(--muted-2)") && bar.contains("font-size: var(--text-xs)"),
+        ".typing-bar must stay visually subtle in the muted small-text tokens"
+    );
+}

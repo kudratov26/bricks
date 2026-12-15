@@ -250,12 +250,14 @@
   }
 
   function botAvatar(bot, size = "") {
-    return `<span class="avatar ${size}">${esc(bot?.avatar || initials(bot?.name))}</span>`;
+    // Decorative: the adjacent name/handle carries the identity, so the
+    // emoji or initial is kept out of the accessibility tree.
+    return `<span class="avatar ${size}" aria-hidden="true">${esc(bot?.avatar || initials(bot?.name))}</span>`;
   }
 
   function userAvatar(size = "") {
     const name = snapshot().user_name || "You";
-    return `<span class="avatar ${size}">${initials(name)}</span>`;
+    return `<span class="avatar ${size}" aria-hidden="true">${initials(name)}</span>`;
   }
 
   function currentTeam() {
@@ -519,7 +521,7 @@
             )}" ${active ? 'aria-current="true"' : ""}>
               <span class="channel-hash" aria-hidden="true">#</span>
               <span class="channel-name">${esc(item.name)}</span>
-              ${count ? `<span class="channel-badge" aria-label="${count} bot${count === 1 ? "" : "s"}">${count}</span>` : ""}
+              ${count ? `<span class="channel-badge" aria-hidden="true">${count}</span><span class="sr-only">${count} bot${count === 1 ? "" : "s"} in channel</span>` : ""}
             </button>`;
           })
           .join("")
@@ -546,7 +548,7 @@
                 <span class="bot-list-name">${esc(bot.name)}</span>
                 <span class="bot-list-title">${esc(bot.title || "Bot")}</span>
               </span>
-              <span class="online-dot ${bot.enabled ? "" : "off"}" role="img" aria-label="${bot.enabled ? "Enabled" : "Disabled"}"></span>
+              <span class="online-dot ${bot.enabled ? "" : "off"}" aria-hidden="true"></span><span class="sr-only">${bot.enabled ? "enabled" : "disabled"}</span>
             </button>`
           )
           .join("")
@@ -560,7 +562,7 @@
     const foot = $("#sidebarFoot");
     if (!foot) return;
     const pending = pendingApprovals().length;
-    foot.innerHTML = `<span class="foot-status ${app.sseOpen ? "online" : "polling"}"><span class="foot-dot"></span><span>${
+    foot.innerHTML = `<span class="foot-status ${app.sseOpen ? "online" : "polling"}"><span class="foot-dot" aria-hidden="true"></span><span>${
       app.sseOpen ? "Live" : "Polling"
     }</span></span>
       <span class="foot-sep" aria-hidden="true">·</span>
@@ -648,7 +650,7 @@
         )}" title="${esc(bot.name)}${bot.title ? ` - ${esc(bot.title)}` : ""}" aria-label="Open ${esc(
           bot.name
         )}">
-          <span class="mini-avatar">${esc(bot.avatar || initials(bot.name))}</span>
+          <span class="mini-avatar" aria-hidden="true">${esc(bot.avatar || initials(bot.name))}</span>
           @${esc(bot.handle)}
         </button>`
       )
@@ -783,7 +785,7 @@
     for (const message of items) {
       const key = dayKey(message.created_at);
       if (key !== lastDay) {
-        html += `<div class="day-divider" role="separator"><span>${esc(
+        html += `<div class="day-divider"><span>${esc(
           dayLabel(message.created_at)
         )}</span></div>`;
         lastDay = key;
@@ -920,7 +922,7 @@
         .map(
           (bot) => `<button class="mention-btn" data-action="mention" data-handle="${esc(
             bot.handle
-          )}" title="Mention ${esc(bot.name)}"><span class="mini-avatar">${esc(
+          )}" title="Mention ${esc(bot.name)}"><span class="mini-avatar" aria-hidden="true">${esc(
             bot.avatar || "@"
           )}</span>@${esc(bot.handle)}</button>`
         )
@@ -1000,7 +1002,7 @@
         return `<button type="button" role="option" id="mention-option-${index}" tabindex="-1" class="mention-option ${
           active ? "active" : ""
         }" aria-selected="${active}" data-action="select-mention" data-index="${index}">
-          <span class="mini-avatar">${esc(bot.avatar || initials(bot.name))}</span>
+          <span class="mini-avatar" aria-hidden="true">${esc(bot.avatar || initials(bot.name))}</span>
           <span class="mention-option-main"><strong>@${esc(bot.handle)}</strong><span>${esc(
             subtitle
           )}</span></span>
