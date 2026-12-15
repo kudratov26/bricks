@@ -4,7 +4,7 @@ use std::time::Duration;
 use bricks::config::Config;
 use bricks::engine::Engine;
 use bricks::llm::MockProvider;
-use bricks::model::{ApprovalStatus, RunStatus, State};
+use bricks::model::{ApprovalStatus, Run, RunStatus, State};
 use bricks::{Store, TemplateRegistry, seed};
 use tokio::sync::broadcast;
 
@@ -213,6 +213,132 @@ async fn demo_delegates_to_two_specialists_and_collects_approvals() -> anyhow::R
             .filter(|run| run.status == RunStatus::Completed)
             .count(),
         3
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn completed_run_records_timing_and_steps() -> anyhow::Result<()> {
+    let fixture = Fixture::new()?;
+    let run_id = fixture.support_run()?;
+    fixture.engine.advance_run(&run_id).await?;
+    let approval = fixture.pending_approval_id()?;
+    fixture
+        .engine
+        .resolve_approval(&approval, true, "alex")
+        .await?;
+
+    let state = fixture.store.snapshot()?;
+    let run = state.run(&run_id).unwrap();
+    assert_eq!(run.status, RunStatus::Completed);
+    assert!(
+        run.started_at.is_some(),
+        "completed run should record started_at"
+    );
+    assert!(
+        run.finished_at.is_some(),
+        "completed run should record finished_at"
+    );
+    assert!(
+        run.duration_ms.is_some(),
+        "completed run should record duration_ms"
+    );
+    assert!(run.steps > 0, "completed run should record steps");
+
+    let started_at = run.started_at.unwrap();
+    let finished_at = run.finished_at.unwrap();
+    assert!(finished_at >= started_at);
+    assert_eq!(
+        run.duration_ms,
+        Some(
+            finished_at
+                .signed_duration_since(started_at)
+                .num_milliseconds()
+                .max(0) as u64
+        )
+    );
+    // The mock provider returns no usage, so accumulation stays at zero
+    // instead of inventing counts.
+    assert_eq!(run.prompt_tokens, 0);
+    assert_eq!(run.completion_tokens, 0);
+    Ok(())
+}
+
+#[tokio::test]
+async fn approval_parked_run_defers_finish_time_until_completion() -> anyhow::Result<()> {
+    let fixture = Fixture::new()?;
+    let run_id = fixture.support_run()?;
+    fixture.engine.advance_run(&run_id).await?;
+
+    let parked_started_at = {
+        let state = fixture.store.snapshot()?;
+        let run = state.run(&run_id).unwrap();
+        assert_eq!(run.status, RunStatus::WaitingApproval);
+        assert_eq!(
+            run.finished_at, None,
+            "a run parked for approval has not finished"
+        );
+        assert_eq!(run.duration_ms, None);
+        run.started_at
+            .expect("parked run should keep its start time")
+    };
+
+    let approval = fixture.pending_approval_id()?;
+    fixture
+        .engine
+        .resolve_approval(&approval, true, "alex")
+        .await?;
+
+    let state = fixture.store.snapshot()?;
+    let run = state.run(&run_id).unwrap();
+    assert_eq!(run.status, RunStatus::Completed);
+    assert_eq!(
+        run.started_at,
+        Some(parked_started_at),
+        "resuming after approval must not restamp the start time"
+    );
+    assert!(
+        run.finished_at.is_some(),
+        "completed run should record finished_at"
+    );
+    assert!(
+        run.duration_ms.is_some(),
+        "completed run should record duration_ms"
+    );
+    assert!(run.steps > 0, "completed run should record steps");
+    assert!(run.finished_at.unwrap() >= parked_started_at);
+    Ok(())
+}
+
+#[test]
+fn legacy_run_json_without_timing_fields_deserializes_with_defaults() -> anyhow::Result<()> {
+    // A run entry as written before the timing and token fields existed.
+    let legacy = r#"{
+        "id": "run_legacy",
+        "bot_id": "bot_support",
+        "channel_id": "chan_support",
+        "trigger": "Triage the support queue.",
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z"
+    }"#;
+
+    let run: Run = serde_json::from_str(legacy)?;
+    assert_eq!(run.started_at, None);
+    assert_eq!(run.finished_at, None);
+    assert_eq!(run.duration_ms, None);
+    assert_eq!(run.prompt_tokens, 0);
+    assert_eq!(run.completion_tokens, 0);
+
+    // Unset timing stays out of the stored JSON, while token counts
+    // serialize as explicit zeros.
+    let serialized = serde_json::to_value(&run)?;
+    assert!(serialized.get("started_at").is_none());
+    assert!(serialized.get("finished_at").is_none());
+    assert!(serialized.get("duration_ms").is_none());
+    assert_eq!(serialized.get("prompt_tokens"), Some(&serde_json::json!(0)));
+    assert_eq!(
+        serialized.get("completion_tokens"),
+        Some(&serde_json::json!(0))
     );
     Ok(())
 }
