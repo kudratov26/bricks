@@ -93,6 +93,11 @@ impl Engine {
             error: None,
             created_at: now,
             updated_at: now,
+            started_at: None,
+            finished_at: None,
+            duration_ms: None,
+            prompt_tokens: 0,
+            completion_tokens: 0,
             events: Vec::new(),
         };
         self.store.update(|state| state.runs.push(run.clone()))?;
@@ -422,6 +427,7 @@ impl Engine {
             );
         }
         run.status = RunStatus::Running;
+        run.mark_started();
         run.updated_at = Utc::now();
         self.save_run(&run)?;
 
@@ -555,6 +561,12 @@ impl Engine {
             run.steps += 1;
             let request = self.build_llm_request(&bot, &run, &channel)?;
             let response = self.llm.complete(request).await?;
+            if let Some(usage) = response.usage {
+                run.prompt_tokens = run.prompt_tokens.saturating_add(usage.prompt_tokens);
+                run.completion_tokens = run
+                    .completion_tokens
+                    .saturating_add(usage.completion_tokens);
+            }
             run.trace(
                 "llm_response",
                 format!("{} responded", self.llm.name()),
@@ -1107,6 +1119,7 @@ impl Engine {
             "Run completed",
             json!({"message_id": message.id}),
         );
+        run.mark_finished();
         self.save_run(run)?;
         Ok(())
     }
@@ -1124,6 +1137,7 @@ impl Engine {
                 if let Some(target) = state.runs.iter_mut().find(|target| target.id == run_id) {
                     target.status = RunStatus::Failed;
                     target.error = Some(error.to_owned());
+                    target.mark_finished();
                 }
             })?;
             return Ok(());
@@ -1135,6 +1149,7 @@ impl Engine {
             "Run failed",
             json!({"error": truncate_chars(error, 1200)}),
         );
+        run.mark_finished();
         self.save_run(&run)?;
         let text = format!(
             "I hit a problem and stopped.\n\n`{}`",

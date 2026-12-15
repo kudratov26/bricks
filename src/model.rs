@@ -319,11 +319,45 @@ pub struct Run {
     pub error: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<DateTime<Utc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finished_at: Option<DateTime<Utc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
+    #[serde(default)]
+    pub prompt_tokens: u64,
+    #[serde(default)]
+    pub completion_tokens: u64,
     #[serde(default)]
     pub events: Vec<TraceEvent>,
 }
 
 impl Run {
+    /// Stamp the first transition into `Running`. Resuming after a human
+    /// approval calls this again and keeps the original start time.
+    pub fn mark_started(&mut self) {
+        if self.started_at.is_none() {
+            self.started_at = Some(now());
+        }
+    }
+
+    /// Stamp terminal timing. Duration is measured from `started_at`,
+    /// falling back to `created_at` for a run that fails before it starts
+    /// (or a legacy run loaded without a start stamp).
+    pub fn mark_finished(&mut self) {
+        let finished_at = now();
+        self.finished_at = Some(finished_at);
+        let started_at = self.started_at.unwrap_or(self.created_at);
+        self.duration_ms = Some(
+            finished_at
+                .signed_duration_since(started_at)
+                .num_milliseconds()
+                .max(0) as u64,
+        );
+        self.updated_at = finished_at;
+    }
+
     pub fn trace(&mut self, kind: &str, title: impl Into<String>, detail: Value) {
         let seq = self.events.len() as u64 + 1;
         self.events.push(TraceEvent {
@@ -532,5 +566,75 @@ impl State {
 
     pub fn approval(&self, id: &str) -> Option<&Approval> {
         self.approvals.iter().find(|approval| approval.id == id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn legacy_run_json(created_at: DateTime<Utc>) -> serde_json::Value {
+        serde_json::json!({
+            "id": "run_legacy",
+            "bot_id": "bot_1",
+            "channel_id": "chan_1",
+            "trigger": "hello",
+            "created_at": created_at.to_rfc3339(),
+            "updated_at": created_at.to_rfc3339(),
+        })
+    }
+
+    #[test]
+    fn legacy_run_without_timing_fields_deserializes_with_defaults() {
+        let run: Run =
+            serde_json::from_value(legacy_run_json(Utc::now())).expect("legacy run should load");
+        assert_eq!(run.started_at, None);
+        assert_eq!(run.finished_at, None);
+        assert_eq!(run.duration_ms, None);
+        assert_eq!(run.prompt_tokens, 0);
+        assert_eq!(run.completion_tokens, 0);
+    }
+
+    #[test]
+    fn mark_started_is_idempotent_and_mark_finished_sets_duration() {
+        let mut run: Run =
+            serde_json::from_value(legacy_run_json(Utc::now())).expect("legacy run should load");
+        run.mark_started();
+        let started_at = run.started_at.expect("start should be stamped");
+        run.mark_started();
+        assert_eq!(run.started_at, Some(started_at));
+        assert_eq!(run.finished_at, None);
+
+        run.mark_finished();
+        let finished_at = run.finished_at.expect("finish should be stamped");
+        assert!(finished_at >= started_at);
+        assert_eq!(
+            run.duration_ms,
+            Some(
+                finished_at
+                    .signed_duration_since(started_at)
+                    .num_milliseconds()
+                    .max(0) as u64
+            )
+        );
+    }
+
+    #[test]
+    fn timing_and_token_fields_round_trip() {
+        let mut run: Run =
+            serde_json::from_value(legacy_run_json(Utc::now())).expect("legacy run should load");
+        run.mark_started();
+        run.prompt_tokens = 120;
+        run.completion_tokens = 35;
+        run.mark_finished();
+
+        let parsed: Run =
+            serde_json::from_value(serde_json::to_value(&run).expect("run should serialize"))
+                .expect("run should deserialize");
+        assert_eq!(parsed.started_at, run.started_at);
+        assert_eq!(parsed.finished_at, run.finished_at);
+        assert_eq!(parsed.duration_ms, run.duration_ms);
+        assert_eq!(parsed.prompt_tokens, 120);
+        assert_eq!(parsed.completion_tokens, 35);
     }
 }
