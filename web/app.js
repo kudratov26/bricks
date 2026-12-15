@@ -2500,6 +2500,13 @@
     if (!appEl) return;
     const sidebarOpen = name === "sidebar";
     const opsOpen = name === "ops";
+    const drawer = sidebarOpen ? $("#sidebar") : opsOpen ? $("#ops") : null;
+    // Capture the opener before the panels behind the scrim go inert, so
+    // closing (Escape, scrim, toggle, resize) can hand focus back to it.
+    if (drawer && !app.drawerReturnFocus) {
+      app.drawerReturnFocus =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    }
     appEl.classList.toggle("sidebar-open", sidebarOpen);
     appEl.classList.toggle("ops-open", opsOpen);
     document.body.classList.toggle("drawer-open", sidebarOpen || opsOpen);
@@ -2530,6 +2537,20 @@
         panel.removeAttribute("inert");
         panel.removeAttribute("aria-hidden");
       });
+    }
+    if (drawer) {
+      // Move focus inside the drawer (its close control first) once the
+      // slide-in starts; keyboard users land in the panel they opened
+      // instead of on a toggle that just went inert.
+      const target =
+        $('[data-action="close-panels"]', drawer) || focusableIn(drawer)[0] || drawer;
+      requestAnimationFrame(() => target.focus({ preventScroll: true }));
+    } else {
+      const returnFocus = app.drawerReturnFocus;
+      app.drawerReturnFocus = null;
+      if (returnFocus && document.contains(returnFocus)) {
+        returnFocus.focus({ preventScroll: true });
+      }
     }
   }
 
@@ -2934,6 +2955,18 @@
         }
       });
     }
+    // A drawer opened at phone width must not stay "open" (with the main
+    // column inert) after the window grows past the drawer breakpoints.
+    window.addEventListener("resize", () => {
+      const appEl = $("#app");
+      if (!appEl) return;
+      if (
+        window.innerWidth > 1180 &&
+        (appEl.classList.contains("sidebar-open") || appEl.classList.contains("ops-open"))
+      ) {
+        closeDrawers();
+      }
+    });
     resizeComposer();
     updateSendButton();
   }

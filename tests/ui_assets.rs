@@ -991,3 +991,133 @@ fn web_ui_and_api_have_no_guided_demo_surface() {
         "src/api.rs must no longer define the demo run handler"
     );
 }
+
+#[test]
+fn responsive_shell_keeps_three_breakpoints_and_drawer_scrim() {
+    for fragment in [
+        "grid-template-columns: 264px minmax(0, 1fr) 388px",
+        "@media (max-width: 1180px)",
+        "@media (max-width: 820px)",
+        "@media (max-width: 560px)",
+        "width: min(388px, 92vw)",
+        "width: min(280px, 88vw)",
+        ".app.ops-open .ops",
+        ".app.sidebar-open .sidebar",
+        ".app.ops-open .scrim",
+        ".app.sidebar-open .scrim",
+        "height: 100dvh",
+        "body.drawer-open",
+    ] {
+        assert!(
+            APP_CSS.contains(fragment),
+            "web/app.css must include {fragment} so the wide, tablet and phone breakpoints and the drawer slide-ins hold"
+        );
+    }
+    assert!(
+        INDEX_HTML.contains(r##"id="scrim" data-action="close-panels""##),
+        "web/index.html scrim must carry the close-panels action so tapping it closes whichever drawer is open"
+    );
+    let drawer = js_segment("function setDrawer(name)", "function closeDrawers()");
+    for fragment in [
+        r#"classList.toggle("sidebar-open", sidebarOpen)"#,
+        r#"classList.toggle("ops-open", opsOpen)"#,
+        r#"classList.toggle("drawer-open""#,
+        r#"openSidebar.setAttribute("aria-expanded", String(sidebarOpen))"#,
+        r#"toggleOps.setAttribute("aria-expanded", String(opsOpen))"#,
+        r#"setAttribute("inert", "")"#,
+        r#"setAttribute("aria-hidden", "true")"#,
+        "app.drawerReturnFocus",
+    ] {
+        assert!(
+            drawer.contains(fragment),
+            "setDrawer must include {fragment} so opening one drawer closes the other, reports both toggles and inerts the content behind the scrim"
+        );
+    }
+    // Escape closes the open drawer, and growing past the breakpoint does too.
+    let keys = js_segment(r#"document.addEventListener("keydown""#, "function bind()");
+    assert!(
+        keys.contains("closeDrawers()"),
+        "the Escape handler must close the open drawer"
+    );
+    let bind = js_segment("function bind()", "async function boot()");
+    assert!(
+        bind.contains(r#"window.addEventListener("resize""#) && bind.contains("closeDrawers()"),
+        "bind must close stale drawers when the window grows past the drawer breakpoint"
+    );
+}
+
+#[test]
+fn coarse_pointers_get_44px_targets_and_no_keyboard_hints() {
+    // The touch-target block is the last coarse-pointer block in the file;
+    // slice from its start so dense primitive sizes earlier in the file
+    // cannot satisfy these assertions by accident.
+    let start = APP_CSS
+        .rfind("@media (pointer: coarse)")
+        .expect("web/app.css must define coarse-pointer rules");
+    let coarse = &APP_CSS[start..];
+    for fragment in [
+        ".icon-btn",
+        ".icon-btn-sm",
+        ".mini-btn",
+        ".btn",
+        ".channel-item",
+        ".bot-list-item",
+        ".sidebar-link",
+        ".tab",
+        ".mention-btn",
+        ".member-chip",
+        ".send-btn",
+        ".composer textarea",
+        ".switch",
+    ] {
+        assert!(
+            coarse.contains(fragment),
+            "the coarse-pointer block must size the {fragment} touch target"
+        );
+    }
+    assert!(
+        coarse.matches("44px").count() >= 6,
+        "coarse-pointer targets must be at least 44px, found {} 44px declarations",
+        coarse.matches("44px").count()
+    );
+    assert!(
+        APP_CSS.contains("[data-shortcut-hint]"),
+        "web/app.css must hide keyboard-only hints on coarse pointers"
+    );
+}
+
+#[test]
+fn safe_area_insets_guard_composer_drawers_and_toasts() {
+    for fragment in [
+        "--safe-bottom: env(safe-area-inset-bottom, 0px)",
+        "--safe-left: env(safe-area-inset-left, 0px)",
+        "--safe-right: env(safe-area-inset-right, 0px)",
+    ] {
+        assert!(
+            APP_CSS.contains(fragment),
+            "web/app.css must define the {fragment} safe-area token"
+        );
+    }
+    let composer = css_rule_block(APP_CSS, ".composer-wrap {");
+    assert!(
+        composer.contains("calc(var(--space-4) + var(--safe-bottom))"),
+        ".composer-wrap must pad above the home indicator so the composer clears it"
+    );
+    assert!(
+        APP_CSS.contains("padding-bottom: calc(12px + var(--safe-bottom))"),
+        "the phone composer padding must keep the safe-area inset over its shorthand padding"
+    );
+    let sidebar = css_rule_block(APP_CSS, ".sidebar {");
+    assert!(
+        sidebar.contains("var(--safe-bottom)"),
+        ".sidebar must pad its foot above the home indicator"
+    );
+    assert!(
+        APP_CSS.contains("padding-left: calc(var(--space-3) + var(--safe-left))"),
+        "the sidebar drawer must clear a landscape notch"
+    );
+    assert!(
+        APP_CSS.contains("padding-right: var(--safe-right)"),
+        "the ops drawer must clear a landscape notch"
+    );
+}
