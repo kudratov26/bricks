@@ -149,6 +149,15 @@ async fn rejected_email_does_not_reach_the_outbox() -> anyhow::Result<()> {
 #[tokio::test]
 async fn demo_delegates_to_two_specialists_and_collects_approvals() -> anyhow::Result<()> {
     let fixture = Fixture::new()?;
+    // Seed history already contains completed runs; the demo flow must add
+    // exactly its own chief + two specialist runs on top of that baseline.
+    let seeded_completed = fixture
+        .store
+        .snapshot()?
+        .runs
+        .iter()
+        .filter(|run| run.status == RunStatus::Completed)
+        .count();
     fixture.engine.start_demo()?;
 
     let state = wait_for(&fixture, |state| {
@@ -212,7 +221,7 @@ async fn demo_delegates_to_two_specialists_and_collects_approvals() -> anyhow::R
             .iter()
             .filter(|run| run.status == RunStatus::Completed)
             .count(),
-        3
+        seeded_completed + 3
     );
     Ok(())
 }
