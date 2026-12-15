@@ -1390,10 +1390,8 @@
   }
 
   function dialogAttrs(extraClass = "") {
-    return `class="modal ${extraClass}".trim() role="dialog" aria-modal="true" aria-labelledby="modalTitle" tabindex="-1"`.replace(
-      'modal .trim()',
-      `modal${extraClass ? ` ${extraClass}` : ""}`
-    );
+    const cls = extraClass ? `modal ${extraClass}` : "modal";
+    return `class="${cls}" role="dialog" aria-modal="true" aria-labelledby="modalTitle" tabindex="-1"`;
   }
 
   function modalShell(title, body) {
