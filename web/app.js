@@ -933,12 +933,16 @@
     popover.innerHTML = app.mention.items
       .map((bot, index) => {
         const active = index === app.mention.index;
+        const subtitle =
+          bot.title && bot.title !== bot.name
+            ? `${bot.name} · ${bot.title}`
+            : bot.title || bot.name;
         return `<button type="button" role="option" id="mention-option-${index}" class="mention-option ${
           active ? "active" : ""
         }" aria-selected="${active}" data-action="select-mention" data-index="${index}">
           <span class="mini-avatar">${esc(bot.avatar || initials(bot.name))}</span>
           <span class="mention-option-main"><strong>@${esc(bot.handle)}</strong><span>${esc(
-            bot.title || bot.name
+            subtitle
           )}</span></span>
           <kbd class="mention-option-hint" data-shortcut-hint>↵</kbd>
         </button>`;

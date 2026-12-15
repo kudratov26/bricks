@@ -101,16 +101,18 @@
 
       <footer class="composer-wrap">
         <div class="mention-bar" id="mentionBar" aria-label="Mention a teammate"></div>
-        <div class="mention-popover" id="mentionPopover" role="listbox" aria-label="Mention a teammate" hidden></div>
-        <form class="composer" id="composer">
-          <label class="sr-only" for="composerInput">Message the channel</label>
-          <textarea id="composerInput" rows="1" placeholder="Message the channel - use @ to bring in a bot" aria-describedby="composerHint" aria-autocomplete="list" aria-controls="mentionPopover" aria-expanded="false"></textarea>
-          <button class="send-btn btn btn-primary" type="submit" aria-label="Send message" disabled>
-            <span class="icon-slot" data-icon="send"></span>
-            <span>Send</span>
-            <kbd class="send-kbd" data-shortcut-hint>↵</kbd>
-          </button>
-        </form>
+        <div class="composer-anchor">
+          <div class="mention-popover" id="mentionPopover" role="listbox" aria-label="Mention a teammate" hidden></div>
+          <form class="composer" id="composer">
+            <label class="sr-only" for="composerInput">Message the channel</label>
+            <textarea id="composerInput" rows="1" placeholder="Message the channel - use @ to bring in a bot" aria-describedby="composerHint" aria-autocomplete="list" aria-controls="mentionPopover" aria-expanded="false"></textarea>
+            <button class="send-btn btn btn-primary" type="submit" aria-label="Send message" disabled>
+              <span class="icon-slot" data-icon="send"></span>
+              <span>Send</span>
+              <kbd class="send-kbd" data-shortcut-hint>↵</kbd>
+            </button>
+          </form>
+        </div>
         <div class="composer-hint" id="composerHint">
           Bots respond when mentioned. Actions that need approval pause for a person.
         </div>
