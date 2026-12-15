@@ -1493,8 +1493,28 @@ a {
   background: var(--red-dim);
 }
 
+.activity-day {
+  margin: var(--space-3) 0 var(--space-2);
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-2);
+}
+
+.run-list .activity-day:first-child {
+  margin-top: 0;
+}
+
+.run-list {
+  display: flex;
+  flex-direction: column;
+}
+
 .run-item {
-  display: block;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
   width: 100%;
   text-align: left;
   border: 1px solid var(--line-soft);
@@ -1510,11 +1530,24 @@ a {
   background: var(--panel-2);
 }
 
+.run-item:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.run-item-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
 .run-item-top {
   display: flex;
   align-items: center;
   gap: 7px;
   margin-bottom: 3px;
+  min-width: 0;
 }
 
 .run-trigger {
@@ -1524,15 +1557,24 @@ a {
   overflow: hidden;
   text-overflow: ellipsis;
   flex: 1;
+  min-width: 0;
 }
 
 .run-meta {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 7px;
   color: var(--muted-2);
   font-size: 9.5px;
   font-variant-numeric: tabular-nums;
+}
+
+.run-chevron {
+  display: inline-flex;
+  flex: none;
+  margin-top: 2px;
+  color: var(--muted-2);
 }
 
 .automation-item {
@@ -1572,6 +1614,18 @@ a {
   margin-top: 8px;
 }
 
+.automation-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel-3);
+  color: var(--muted);
+}
+
 .switch {
   width: 28px;
   height: 16px;
@@ -1583,8 +1637,8 @@ a {
   flex: none;
 }
 
-.switch::after {
-  content: "";
+.switch-thumb {
+  display: block;
   position: absolute;
   top: 2px;
   left: 2px;
@@ -1600,9 +1654,27 @@ a {
   border-color: color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
-.switch.on::after {
+.switch.on .switch-thumb {
   transform: translateX(12px);
   background: var(--accent-soft);
+}
+
+.switch:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.switch:disabled,
+.switch[aria-busy="true"] {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+.switch-text {
+  flex: none;
+  font-size: 10.5px;
+  color: var(--muted-2);
+  font-variant-numeric: tabular-nums;
 }
 
 .team-card {
@@ -3097,6 +3169,14 @@ body.modal-open {
   padding: var(--space-4) var(--space-3);
   color: var(--muted-2);
   font-size: var(--text-xs);
+}
+
+.empty-state.compact .empty-mark,
+.ops-empty .empty-mark {
+  width: 36px;
+  height: 36px;
+  margin: 0 auto var(--space-3);
+  border-radius: var(--radius-sm);
 }
 
 .empty-state.compact strong,

@@ -16,6 +16,7 @@
     modalReturnFocus: null,
     modalOpenRendered: false,
     mention: { open: false, items: [], index: 0, start: -1 },
+    busyActions: {},
     lastRenderedChannel: null,
     sseOpen: false,
     refreshTimer: null,
@@ -64,7 +65,7 @@
     if (total < 10000) {
       return `${(total / 1000).toFixed(1).replace(/\.0$/, "")}s`;
     }
-    if (total < 60000) {
+    if (total < 59500) {
       return `${Math.round(total / 1000)}s`;
     }
     let minutes = Math.floor(total / 60000);
@@ -1012,10 +1013,14 @@
     }</div>`;
   }
 
-  function emptyOps(title, text) {
-    return `<div class="empty-state compact"><strong>${esc(title)}</strong><p>${esc(
+  function emptyOps(title, text, iconName, actionHtml) {
+    const mark = iconName
+      ? `<div class="empty-mark" aria-hidden="true">${icon(iconName, 20)}</div>`
+      : "";
+    const actions = actionHtml ? `<div class="empty-actions">${actionHtml}</div>` : "";
+    return `<div class="empty-state compact">${mark}<strong>${esc(title)}</strong><p>${esc(
       text
-    )}</p></div>`;
+    )}</p>${actions}</div>`;
   }
 
   function renderReview() {
@@ -1156,27 +1161,32 @@
       for (const run of recent) {
         const key = dayKey(run.created_at);
         if (key !== lastDay) {
-          runRows += `<div class="activity-day">${esc(dayLabel(run.created_at))}</div>`;
+          runRows += `<h3 class="activity-day">${esc(dayLabel(run.created_at))}</h3>`;
           lastDay = key;
         }
         const bot = botById(run.bot_id);
+        const stepCount = Number(run.steps || 0);
         const meta = [
-          `by ${bot?.name || "Bot"}`,
-          timeAgo(run.created_at),
-          `${run.steps} step${run.steps === 1 ? "" : "s"}`,
+          `<span>by ${esc(bot?.name || "Bot")}</span>`,
+          `<span>${esc(timeAgo(run.created_at))}</span>`,
+          `<span>${stepCount} step${stepCount === 1 ? "" : "s"}</span>`,
         ];
-        if (run.duration_ms != null) meta.push(formatDuration(run.duration_ms));
-        if (run.mode === "workflow") meta.push("workflow");
-        runRows += `<button class="run-item" data-action="open-run" data-id="${esc(run.id)}">
+        if (run.duration_ms != null) {
+          meta.push(
+            `<span class="run-duration" title="Elapsed">${esc(formatDuration(run.duration_ms))}</span>`
+          );
+        }
+        if (run.mode === "workflow") meta.push("<span>workflow</span>");
+        runRows += `<button type="button" class="run-item" data-action="open-run" data-id="${esc(
+          run.id
+        )}" title="${esc(oneLine(run.trigger))}">
           ${botAvatar(bot, "small")}
           <span class="run-item-main">
             <span class="run-item-top">
               ${statusPill(run.status)}
               <span class="run-trigger">${esc(clip(oneLine(run.trigger), 80))}</span>
             </span>
-            <span class="run-meta">${meta.map((part) => `<span>${esc(part)}</span>`).join(
-              '<span aria-hidden="true">·</span>'
-            )}</span>
+            <span class="run-meta">${meta.join('<span aria-hidden="true">·</span>')}</span>
           </span>
           <span class="run-chevron" aria-hidden="true">${icon("chevron-right", 14)}</span>
         </button>`;
@@ -1188,7 +1198,11 @@
       ${
         recent.length
           ? `<div class="run-list">${runRows}</div>`
-          : emptyOps("No runs yet", "Mention a bot in a channel to start your first run.")
+          : emptyOps(
+              "No runs yet",
+              "Mention a bot in a channel to start your first run.",
+              "history"
+            )
       }
     </div>`;
 
@@ -1197,7 +1211,11 @@
       ${
         workflows().length
           ? workflows().map(workflowCard).join("")
-          : emptyOps("No workflows", "Record one from any completed run trace.")
+          : emptyOps(
+              "No workflows",
+              "Open a run with tool calls and choose Save as workflow to record one.",
+              "play"
+            )
       }
     </div>`;
 
@@ -1206,7 +1224,15 @@
       ${
         routines().length
           ? routines().map(routineCard).join("")
-          : emptyOps("No routines", "Install a template to add a scheduled routine.")
+          : emptyOps(
+              "No routines",
+              "Install a template to add a scheduled routine for a bot.",
+              "clock",
+              `<button type="button" class="btn btn-sm btn-secondary" data-action="open-templates">${icon(
+                "spark",
+                14
+              )} Install a template</button>`
+            )
       }
     </div>`;
     return html;
@@ -1214,20 +1240,24 @@
 
   function workflowCard(workflow) {
     const bot = botById(workflow.bot_id);
+    const stepCount = (workflow.steps || []).length;
+    const busy = isActionBusy("run-workflow", workflow.id);
     return `<div class="card automation-item">
       <div class="automation-top">
         <span class="automation-icon" aria-hidden="true">${icon("history", 16)}</span>
         <span class="automation-name">${esc(workflow.name)}</span>
-        <span class="pill pill-neutral">${workflow.steps.length} steps</span>
+        <span class="pill pill-neutral">${stepCount} step${stepCount === 1 ? "" : "s"}</span>
       </div>
       <div class="automation-sub">${esc(bot?.name || "Bot")} · ${esc(
         workflow.description || "Replayable tool sequence"
       )}</div>
       <div class="automation-actions">
-        <button class="btn btn-sm btn-primary" data-action="run-workflow" data-id="${esc(
+        <button type="button" class="btn btn-sm btn-primary" data-action="run-workflow" data-id="${esc(
           workflow.id
-        )}">${icon("play", 14)} Run</button>
-        <button class="btn btn-sm btn-ghost" data-action="open-bot" data-id="${esc(
+        )}" ${busyAttrs("run-workflow", workflow.id)}>${icon("play", 14)} ${
+          busy ? "Running…" : "Run"
+        }</button>
+        <button type="button" class="btn btn-sm btn-ghost" data-action="open-bot" data-id="${esc(
           workflow.bot_id
         )}" data-tab="automation">${icon("bot", 14)} Open bot</button>
       </div>
@@ -1237,24 +1267,35 @@
   function routineCard(routine) {
     const channel = channelById(routine.channel_id);
     const enabled = Boolean(routine.enabled);
+    const busyRun = isActionBusy("run-routine", routine.id);
+    const nameId = `routine-name-${routine.id}`;
+    const stateId = `routine-state-${routine.id}`;
     return `<div class="card automation-item">
       <div class="automation-top">
-        <button class="switch ${enabled ? "on" : ""}" role="switch" aria-checked="${enabled}" aria-label="${esc(
-          routine.name
-        )} routine" data-action="toggle-routine" data-id="${esc(routine.id)}">
-          <span class="switch-thumb"></span>
+        <button type="button" class="switch ${
+          enabled ? "on" : ""
+        }" role="switch" aria-checked="${enabled}" aria-labelledby="${esc(
+          nameId
+        )} ${esc(stateId)}" data-action="toggle-routine" data-id="${esc(routine.id)}" ${busyAttrs("toggle-routine", routine.id)}>
+          <span class="switch-thumb" aria-hidden="true"></span>
         </button>
-        <span class="switch-text">${enabled ? "Enabled" : "Disabled"}</span>
-        <span class="automation-name">${esc(routine.name)}</span>
+        <span class="switch-text" id="${esc(stateId)}">${enabled ? "Enabled" : "Disabled"}</span>
+        <span class="automation-name" id="${esc(nameId)}">${esc(routine.name)}</span>
       </div>
       <div class="automation-sub">${esc(routine.schedule)} · #${esc(
         channel?.name || "unknown"
-      )}${routine.last_run_at ? ` · last run ${esc(timeAgo(routine.last_run_at))}` : " · never run"}</div>
+      )}${
+        routine.last_run_at
+          ? ` · last run ${esc(timeAgo(routine.last_run_at))}`
+          : " · never run"
+      }</div>
       <div class="automation-actions">
-        <button class="btn btn-sm btn-primary" data-action="run-routine" data-id="${esc(
+        <button type="button" class="btn btn-sm btn-primary" data-action="run-routine" data-id="${esc(
           routine.id
-        )}">${icon("play", 14)} Run now</button>
-        <button class="btn btn-sm btn-ghost" data-action="open-bot" data-id="${esc(
+        )}" ${busyAttrs("run-routine", routine.id)}>${icon("play", 14)} ${
+          busyRun ? "Running…" : "Run now"
+        }</button>
+        <button type="button" class="btn btn-sm btn-ghost" data-action="open-bot" data-id="${esc(
           routine.bot_id
         )}" data-tab="automation">${icon("bot", 14)} Open bot</button>
       </div>
@@ -2332,8 +2373,19 @@
     app.eventSource = source;
   }
 
+  function isActionBusy(action, id) {
+    return Boolean(app.busyActions[`${action}:${id || ""}`]);
+  }
+
+  function busyAttrs(action, id) {
+    return isActionBusy(action, id) ? 'disabled aria-busy="true"' : "";
+  }
+
   function runAction(button, fn) {
     if (!button || button.dataset.busy === "1") return;
+    const key = `${button.dataset.action || ""}:${button.dataset.id || ""}`;
+    if (app.busyActions[key]) return;
+    app.busyActions[key] = true;
     button.dataset.busy = "1";
     button.disabled = true;
     button.setAttribute("aria-busy", "true");
@@ -2341,9 +2393,17 @@
       .then(fn)
       .catch((error) => toast(error.message, "error"))
       .finally(() => {
+        delete app.busyActions[key];
         delete button.dataset.busy;
-        button.disabled = false;
-        button.removeAttribute("aria-busy");
+        if (document.contains(button)) {
+          button.disabled = false;
+          button.removeAttribute("aria-busy");
+        } else {
+          // A refresh replaced the ops rail while the action ran. Repaint
+          // it so the fresh button reflects the cleared busy state instead
+          // of staying disabled under the new markup.
+          renderOps();
+        }
       });
   }
 

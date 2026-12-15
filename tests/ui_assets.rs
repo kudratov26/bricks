@@ -289,3 +289,182 @@ fn app_js_escapes_markdown_before_inline_replacements() {
         "messages must never interpolate raw message text into HTML"
     );
 }
+
+/// The slice of app.js from `start` up to `end` (both required markers).
+fn js_segment(start: &str, end: &str) -> &'static str {
+    let from = APP_JS
+        .find(start)
+        .unwrap_or_else(|| panic!("web/app.js must contain {start}"));
+    let to = APP_JS[from..]
+        .find(end)
+        .unwrap_or_else(|| panic!("web/app.js must contain {end} after {start}"))
+        + from;
+    &APP_JS[from..to]
+}
+
+#[test]
+fn activity_panel_groups_runs_by_day_and_shows_elapsed_duration() {
+    let activity = js_segment("function renderActivity()", "function workflowCard");
+    for fragment in [
+        "dayLabel(run.created_at)",
+        "activity-day",
+        "botAvatar(bot,",
+        "statusPill(run.status)",
+        "oneLine(run.trigger)",
+        "timeAgo(run.created_at)",
+        "run.duration_ms != null",
+        "formatDuration(run.duration_ms)",
+        "run-duration",
+    ] {
+        assert!(
+            activity.contains(fragment),
+            "renderActivity must include {fragment} so each run row shows avatar, status, trigger, relative time and elapsed duration"
+        );
+    }
+
+    // formatDuration renders 1.2s below ten seconds, whole seconds below a
+    // minute, and m:ss at or past a minute (59500 keeps a rounded 60s from
+    // ever rendering as "60s").
+    let duration = js_segment("function formatDuration(ms)", "function timeAgo");
+    for fragment in [
+        "toFixed(1)",
+        "total < 10000",
+        "total < 59500",
+        "padStart(2,",
+    ] {
+        assert!(
+            duration.contains(fragment),
+            "formatDuration must include {fragment}"
+        );
+    }
+
+    let day = css_rule_block(APP_CSS, ".activity-day {");
+    assert!(
+        day.contains("text-transform: uppercase"),
+        ".activity-day must render as a small uppercase day heading"
+    );
+    let item = css_rule_block(APP_CSS, ".run-item {");
+    assert!(
+        item.contains("display: flex"),
+        ".run-item must lay avatar, main column and chevron out in a flex row"
+    );
+    let main = css_rule_block(APP_CSS, ".run-item-main {");
+    assert!(
+        main.contains("min-width: 0"),
+        ".run-item-main must shrink so the one-line trigger can ellipsise"
+    );
+    let _ = css_rule_block(APP_CSS, ".run-chevron {");
+    let _ = css_rule_block(APP_CSS, ".run-list {");
+}
+
+#[test]
+fn activity_cards_show_busy_states_and_accessible_routine_switch() {
+    for fragment in [
+        "busyActions: {}",
+        "function isActionBusy",
+        "function busyAttrs",
+        "app.busyActions[key] = true",
+        r#"button.setAttribute("aria-busy", "true")"#,
+        "runAction(target, () => runRoutine(id))",
+        "runAction(target, () => toggleRoutine(id))",
+        "runAction(target, () => runWorkflow(id))",
+    ] {
+        assert!(
+            APP_JS.contains(fragment),
+            "web/app.js must include {fragment} so routine/workflow actions disable and report busy while in flight"
+        );
+    }
+
+    // The busy flag lives in app state, not only on the clicked node, so a
+    // mid-action refresh re-renders the button still disabled; runAction
+    // repaints the rail if its original button was replaced.
+    let action = js_segment(
+        "function runAction(button, fn)",
+        "document.addEventListener",
+    );
+    assert!(
+        action.contains("app.busyActions[key]") && action.contains("renderOps()"),
+        "runAction must clear its busy flag and repaint the ops rail when the clicked button was replaced by a refresh"
+    );
+
+    let workflow = js_segment("function workflowCard", "function routineCard");
+    for fragment in [
+        "btn-primary",
+        "run-workflow",
+        "(workflow.steps || []).length",
+        r#"busyAttrs("run-workflow", workflow.id)"#,
+    ] {
+        assert!(
+            workflow.contains(fragment),
+            "workflowCard must include {fragment}"
+        );
+    }
+
+    let routine = js_segment("function routineCard", "function renderTeam");
+    for fragment in [
+        "toggle-routine",
+        r#"role="switch""#,
+        "aria-checked=",
+        "aria-labelledby=",
+        "switch-text",
+        "routine.schedule",
+        "last run",
+        "run-routine",
+        r#"busyAttrs("toggle-routine", routine.id)"#,
+        r#"busyAttrs("run-routine", routine.id)"#,
+    ] {
+        assert!(
+            routine.contains(fragment),
+            "routineCard must include {fragment} so the toggle is an accessible switch with a visible label"
+        );
+    }
+
+    assert!(
+        APP_CSS.contains(".switch:disabled"),
+        "web/app.css must dim a disabled routine switch while its toggle is in flight"
+    );
+    let thumb = css_rule_block(APP_CSS, ".switch-thumb {");
+    assert!(
+        thumb.contains("position: absolute"),
+        ".switch-thumb must be the positioned thumb element"
+    );
+    assert!(
+        !APP_CSS.contains(".switch::after"),
+        ".switch must not draw a second thumb via ::after alongside .switch-thumb"
+    );
+}
+
+#[test]
+fn activity_empty_states_use_primitive_without_guided_demo() {
+    let activity = js_segment("function renderActivity()", "function workflowCard");
+    for fragment in [
+        "No runs yet",
+        "Mention a bot in a channel to start your first run.",
+        "No workflows",
+        "Save as workflow",
+        "No routines",
+        "open-templates",
+    ] {
+        assert!(
+            activity.contains(fragment),
+            "renderActivity empty states must include {fragment}"
+        );
+    }
+    assert!(
+        !activity.to_lowercase().contains("demo"),
+        "renderActivity must not reference the guided demo in its empty states"
+    );
+
+    let empty = js_segment("function emptyOps", "function renderReview");
+    for fragment in ["empty-state compact", "empty-mark", "empty-actions"] {
+        assert!(
+            empty.contains(fragment),
+            "emptyOps must render the .empty-state primitive fragment {fragment}"
+        );
+    }
+    let mark = css_rule_block(APP_CSS, ".empty-state.compact .empty-mark,");
+    assert!(
+        mark.contains("width: 36px"),
+        "the compact empty mark must be sized down for the ops rail"
+    );
+}
