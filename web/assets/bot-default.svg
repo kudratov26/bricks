@@ -1,8 +1,9 @@
+<!-- Bot tile on neutral graphite tokens from web/app.css :root (panel ground, panel-3 head, text features, accent antenna). SVGs used as <img> cannot inherit page CSS variables, so hex values mirror the tokens. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Bot">
-  <rect width="64" height="64" rx="16" fill="#241e19"/>
-  <rect x="14" y="18" width="36" height="30" rx="9" fill="#3a2e26"/>
-  <rect x="22" y="29" width="7" height="7" rx="3.5" fill="#fff8ef"/>
-  <rect x="35" y="29" width="7" height="7" rx="3.5" fill="#fff8ef"/>
-  <path d="M24 39c2 3 14 3 16 0" stroke="#fff8ef" stroke-width="2.4" fill="none" stroke-linecap="round"/>
-  <circle cx="32" cy="13" r="3" fill="#e2603f"/>
+  <rect width="64" height="64" rx="16" fill="#141417"/>
+  <rect x="14" y="18" width="36" height="30" rx="9" fill="#222228"/>
+  <rect x="22" y="29" width="7" height="7" rx="3.5" fill="#f2f2f5"/>
+  <rect x="35" y="29" width="7" height="7" rx="3.5" fill="#f2f2f5"/>
+  <path d="M24 39c2 3 14 3 16 0" stroke="#f2f2f5" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+  <circle cx="32" cy="13" r="3" fill="#8ab4ff"/>
 </svg>

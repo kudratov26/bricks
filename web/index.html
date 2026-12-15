@@ -2,65 +2,77 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0f0d0b">
-  <title>Bricks — AI teammates with their own computers</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0a0c">
+  <title>Bricks - AI teammates with their own computers</title>
   <link rel="icon" type="image/svg+xml" href="/assets/bricks-mark.svg">
   <link rel="stylesheet" href="/app.css">
 </head>
 <body>
+  <a class="skip-link" href="#messageList">Skip to conversation</a>
   <div class="app" id="app">
-    <div class="scrim" id="scrim" data-action="close-panels"></div>
+    <div class="scrim" id="scrim" data-action="close-panels" aria-hidden="true"></div>
 
-    <aside class="sidebar" id="sidebar">
+    <aside class="sidebar" id="sidebar" aria-label="Workspace">
       <div class="brand">
-        <div class="brand-mark" aria-hidden="true">
-          <img src="/assets/bricks-mark.svg" alt="" onerror="this.remove()">
-          <span class="brand-fallback">B</span>
+        <div class="brand-mark" role="img" aria-label="Bricks">
+          <img src="/assets/bricks-mark.svg" alt="">
+          <span class="brand-fallback" aria-hidden="true">B</span>
         </div>
         <div class="brand-text">
           <div class="brand-name">Bricks</div>
           <div class="brand-sub">AI teammates</div>
         </div>
-        <button class="icon-btn only-mobile" data-action="close-panels" aria-label="Close menu">×</button>
+        <button class="icon-btn only-mobile" data-action="close-panels" aria-label="Close menu">
+          <span data-icon="close"></span>
+        </button>
       </div>
 
       <div class="team-block">
         <label class="section-label" for="teamSwitch">Team</label>
         <div class="team-switch-row">
-          <select id="teamSwitch" class="team-select" aria-label="Current team"></select>
-          <button class="icon-btn" data-action="create-team" title="Create a team" aria-label="Create a team">+</button>
+          <select id="teamSwitch" class="select team-select" aria-label="Current team"></select>
+          <button class="icon-btn" data-action="create-team" title="Create a team" aria-label="Create a team">
+            <span data-icon="plus"></span>
+          </button>
         </div>
-        <div class="team-actions" id="teamActions"></div>
+        <div class="team-actions stack" id="teamActions"></div>
       </div>
 
       <nav class="channel-nav" id="channelNav" aria-label="Channels">
         <div class="section-label">
           <span>Channels</span>
-          <button class="mini-btn" data-action="create-channel" title="New channel" aria-label="New channel">+</button>
+          <button class="icon-btn icon-btn-sm" data-action="create-channel" title="New channel" aria-label="New channel">
+            <span data-icon="plus"></span>
+          </button>
         </div>
-        <div id="channelList"></div>
+        <div id="channelList" role="list"></div>
       </nav>
 
       <div class="sidebar-section">
         <div class="section-label">
           <span>Teammates</span>
           <span class="section-actions">
-            <button class="mini-btn" data-action="create-bot" title="New bot" aria-label="New bot">+</button>
+            <button class="icon-btn icon-btn-sm" data-action="create-bot" title="New bot" aria-label="New bot">
+              <span data-icon="plus"></span>
+            </button>
           </span>
         </div>
-        <div class="bot-list" id="botList"></div>
+        <div class="bot-list" id="botList" role="list"></div>
         <button class="sidebar-link" data-action="open-templates">
-          <span>＋</span> Install from templates
+          <span class="icon-slot" data-icon="spark"></span>
+          <span>Install from templates</span>
         </button>
       </div>
 
       <div class="sidebar-foot" id="sidebarFoot"></div>
     </aside>
 
-    <main class="main">
+    <main class="main" id="main">
       <header class="chat-head">
-        <button class="icon-btn only-mobile" data-action="open-sidebar" aria-label="Open menu">☰</button>
+        <button class="icon-btn only-mobile" data-action="open-sidebar" aria-label="Open menu" aria-expanded="false" aria-controls="sidebar">
+          <span data-icon="menu"></span>
+        </button>
         <div class="head-main">
           <div class="head-line">
             <h1 id="channelName">Loading…</h1>
@@ -69,49 +81,68 @@
           <div class="member-row" id="memberRow"></div>
         </div>
         <div class="head-actions">
-          <span class="live-pill" id="livePill"><i></i> Live</span>
-          <button class="btn btn-ghost only-mobile" data-action="toggle-ops">Review</button>
+          <span class="live-pill" id="livePill" role="status"><i></i> Live</span>
+          <button class="btn btn-secondary btn-sm only-mobile" data-action="toggle-ops" aria-expanded="false" aria-controls="ops">
+            <span data-icon="settings"></span>
+            <span>Operations</span>
+          </button>
         </div>
       </header>
 
-      <section class="messages" id="messageList" aria-live="polite">
-        <div class="loading-state">Connecting to the workspace…</div>
+      <section class="messages" id="messageList" role="log" aria-live="polite" aria-label="Conversation">
+        <div class="loading-state" role="status">
+          <span class="loading-dot"></span>
+          <span class="loading-dot"></span>
+          <span class="loading-dot"></span>
+          <span class="sr-only">Connecting to the workspace…</span>
+        </div>
       </section>
 
-      <div class="typing-bar" id="typingBar" hidden></div>
+      <div class="typing-bar" id="typingBar" role="status" aria-live="polite" hidden></div>
 
       <footer class="composer-wrap">
-        <div class="mention-bar" id="mentionBar"></div>
+        <div class="mention-bar" id="mentionBar" aria-label="Mention a teammate"></div>
+        <div class="mention-popover" id="mentionPopover" role="listbox" aria-label="Mention a teammate" hidden></div>
         <form class="composer" id="composer">
-          <textarea id="composerInput" rows="1" placeholder="Message the channel — use @ to bring in a bot"></textarea>
-          <button class="send-btn" type="submit" aria-label="Send message">
+          <label class="sr-only" for="composerInput">Message the channel</label>
+          <textarea id="composerInput" rows="1" placeholder="Message the channel - use @ to bring in a bot" aria-describedby="composerHint" aria-autocomplete="list" aria-controls="mentionPopover" aria-expanded="false"></textarea>
+          <button class="send-btn btn btn-primary" type="submit" aria-label="Send message" disabled>
+            <span class="icon-slot" data-icon="send"></span>
             <span>Send</span>
-            <kbd>↵</kbd>
+            <kbd class="send-kbd" data-shortcut-hint>↵</kbd>
           </button>
         </form>
-        <div class="composer-hint">
-          Bots act only when mentioned. External actions pause for a human yes.
+        <div class="composer-hint" id="composerHint">
+          Bots respond when mentioned. Actions that need approval pause for a person.
         </div>
       </footer>
     </main>
 
-    <aside class="ops" id="ops">
+    <aside class="ops" id="ops" aria-label="Operations">
       <div class="ops-head">
-        <div class="tabs" id="opsTabs">
-          <button data-tab="review" class="active">Review</button>
-          <button data-tab="activity">Activity</button>
-          <button data-tab="team">Team</button>
+        <div class="tabs" id="opsTabs" role="tablist" aria-label="Operations">
+          <button role="tab" id="ops-tab-review" data-tab="review" aria-controls="opsBody" aria-selected="true" tabindex="0" class="tab active">Review</button>
+          <button role="tab" id="ops-tab-activity" data-tab="activity" aria-controls="opsBody" aria-selected="false" tabindex="-1" class="tab">Activity</button>
+          <button role="tab" id="ops-tab-team" data-tab="team" aria-controls="opsBody" aria-selected="false" tabindex="-1" class="tab">Team</button>
         </div>
-        <button class="icon-btn only-mobile" data-action="close-panels" aria-label="Close panel">×</button>
+        <button class="icon-btn only-mobile" data-action="close-panels" aria-label="Close operations">
+          <span data-icon="close"></span>
+        </button>
       </div>
-      <div class="ops-body" id="opsBody"></div>
+      <div class="ops-body" id="opsBody" role="tabpanel" aria-labelledby="ops-tab-review" tabindex="0"></div>
     </aside>
   </div>
 
   <div id="modalRoot"></div>
-  <div class="toasts" id="toastRoot" aria-live="polite"></div>
+  <div class="toasts" id="toastRoot" aria-live="polite" aria-atomic="false"></div>
   <noscript><div class="noscript">Bricks needs JavaScript for the workspace UI. The API is still available.</div></noscript>
   <script src="/icons.js"></script>
+  <script>
+    document.querySelectorAll("[data-icon]").forEach((slot) => {
+      const size = Number(slot.dataset.iconSize) || 16;
+      slot.innerHTML = window.bricksIcon(slot.dataset.icon, size);
+    });
+  </script>
   <script src="/app.js"></script>
 </body>
 </html>
