@@ -1711,3 +1711,171 @@ fn reduced_motion_block_and_focus_ring_are_enforced() {
         "the outline audit must cover the component focus rules, found only {audited}"
     );
 }
+
+#[test]
+fn accessibility_assets_keep_landmarks_tabs_dialog_and_motion_rules() {
+    // Consolidated regression guard for the Phase 06 asset contract: the
+    // earlier per-feature tests cover each behaviour in depth, and this
+    // test pins the four asset-level facts together so a shell refactor
+    // cannot drop one without failing here. Landmarks first: the sidebar,
+    // main column and ops rail keep their labelled elements in document
+    // order, and the composer form (with its label) lives inside main.
+    for fragment in [
+        r##"<aside class="sidebar" id="sidebar" aria-label="Workspace">"##,
+        r##"<main class="main" id="main">"##,
+        r##"<aside class="ops" id="ops" aria-label="Operations">"##,
+        r##"<form class="composer" id="composer">"##,
+        r##"<label class="sr-only" for="composerInput">Message the channel</label>"##,
+        r##"<div id="modalRoot"></div>"##,
+    ] {
+        assert!(
+            INDEX_HTML.contains(fragment),
+            "web/index.html must include {fragment} so the landmarks and composer label survive shell refactors"
+        );
+    }
+    let sidebar_pos = INDEX_HTML
+        .find(r##"<aside class="sidebar""##)
+        .expect("web/index.html must have the sidebar landmark");
+    let main_pos = INDEX_HTML
+        .find(r##"<main class="main""##)
+        .expect("web/index.html must have the main landmark");
+    let ops_pos = INDEX_HTML
+        .find(r##"<aside class="ops""##)
+        .expect("web/index.html must have the ops landmark");
+    assert!(
+        sidebar_pos < main_pos && main_pos < ops_pos,
+        "web/index.html landmarks must stay in sidebar, main, ops document order"
+    );
+    let main_end = INDEX_HTML[main_pos..]
+        .find("</main>")
+        .expect("web/index.html main landmark must close")
+        + main_pos;
+    let main_segment = &INDEX_HTML[main_pos..main_end];
+    assert!(
+        main_segment.contains(r##"<form class="composer" id="composer">"##),
+        "the composer form must live inside the main landmark"
+    );
+    let form_pos = main_segment
+        .find(r##"<form class="composer""##)
+        .expect("the composer form must exist inside main");
+    let form_end = main_segment[form_pos..]
+        .find("</form>")
+        .expect("the composer form must close")
+        + form_pos;
+    let form_segment = &main_segment[form_pos..form_end];
+    assert!(
+        form_segment.contains(r##"for="composerInput""##)
+            && form_segment.contains(r##"id="composerInput""##),
+        "the composer form must label its textarea before the input it names"
+    );
+
+    // Ops tabs: one tablist, three tabs controlling the single panel, with
+    // exactly one selected tab holding the roving tabindex at 0.
+    let tabs_pos = INDEX_HTML
+        .find(r##"id="opsTabs""##)
+        .expect("web/index.html must have the ops tabs container");
+    let panel_pos = INDEX_HTML[tabs_pos..]
+        .find(r##"id="opsBody""##)
+        .expect("web/index.html must have the ops tabpanel")
+        + tabs_pos;
+    let tabs_segment = &INDEX_HTML[tabs_pos..panel_pos];
+    assert!(
+        tabs_segment.contains(r##"role="tablist""##),
+        "the ops tabs container must carry role=tablist"
+    );
+    assert_eq!(
+        tabs_segment.matches(r##"role="tab""##).count(),
+        3,
+        "the ops tablist must contain exactly the Review, Activity and Team tabs"
+    );
+    assert_eq!(
+        tabs_segment.matches(r##"aria-controls="opsBody""##).count(),
+        3,
+        "every ops tab must control the opsBody panel"
+    );
+    assert_eq!(
+        tabs_segment.matches(r##"aria-selected="true""##).count(),
+        1,
+        "exactly one ops tab must be selected"
+    );
+    assert_eq!(
+        tabs_segment.matches(r##"tabindex="0""##).count(),
+        1,
+        "exactly one ops tab must be in the tab order (roving tabindex)"
+    );
+    assert_eq!(
+        tabs_segment.matches(r##"tabindex="-1""##).count(),
+        2,
+        "the unselected ops tabs must sit at tabindex=-1"
+    );
+    assert!(
+        INDEX_HTML.contains(
+            r##"<div class="ops-body" id="opsBody" role="tabpanel" aria-labelledby="ops-tab-review" tabindex="0"></div>"##
+        ),
+        "web/index.html ops panel must be a tabpanel labelled by its active tab"
+    );
+
+    // Modals: generated markup goes through dialogAttrs, which stamps the
+    // dialog role, modality and title reference on every modal, and the
+    // shell renderer provides the element that reference points at.
+    let dialog = js_segment(
+        "function dialogAttrs(extraClass",
+        "function loadingState(text)",
+    );
+    for fragment in [
+        r##"role="dialog""##,
+        r##"aria-modal="true""##,
+        r##"aria-labelledby="modalTitle""##,
+    ] {
+        assert!(
+            dialog.contains(fragment),
+            "dialogAttrs must render {fragment} so generated modals are announced dialogs"
+        );
+    }
+    assert!(
+        APP_JS.matches("<section ${dialogAttrs").count() >= 8,
+        "every modal renderer must open its section through dialogAttrs"
+    );
+    let shell = js_segment("function modalShell(title, body)", "async function openBot");
+    assert!(
+        shell.contains(r##"id="modalTitle""##),
+        "modalShell must provide the modalTitle element dialogAttrs references"
+    );
+
+    // Motion and pointer preferences: both media rules must exist, the
+    // reduced-motion block must neutralise travel, and coarse pointers
+    // must get the 44px targets with keyboard hints hidden.
+    assert!(
+        APP_CSS.contains("@media (prefers-reduced-motion: reduce)"),
+        "web/app.css must contain a prefers-reduced-motion block"
+    );
+    assert!(
+        APP_CSS.contains("@media (pointer: coarse)"),
+        "web/app.css must contain pointer: coarse rules"
+    );
+    let reduced_start = APP_CSS
+        .find("@media (prefers-reduced-motion: reduce)")
+        .expect("web/app.css must define a prefers-reduced-motion block");
+    let reduced = &APP_CSS[reduced_start..];
+    for fragment in [
+        "animation-duration: 0.01ms !important",
+        "transition-duration: 0.01ms !important",
+    ] {
+        assert!(
+            reduced.contains(fragment),
+            "the reduced-motion block must include {fragment}"
+        );
+    }
+    let coarse_start = APP_CSS
+        .rfind("@media (pointer: coarse)")
+        .expect("web/app.css must define coarse-pointer rules");
+    let coarse = &APP_CSS[coarse_start..];
+    assert!(
+        coarse.contains("44px"),
+        "the coarse-pointer block must size touch targets at 44px"
+    );
+    assert!(
+        APP_CSS.contains("[data-shortcut-hint] {\n    display: none;"),
+        "web/app.css must hide keyboard-only hints on coarse pointers"
+    );
+}
