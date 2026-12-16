@@ -1712,6 +1712,247 @@ fn reduced_motion_block_and_focus_ring_are_enforced() {
     );
 }
 
+/// The quoted string at the first non-whitespace byte of `text`, with the
+/// remainder after its closing quote. Returns None when the next token is
+/// not a quoted string. Assumes no escaped quotes, which holds for the
+/// icon names and empty-state arguments this guard scans.
+fn leading_quoted(text: &str) -> Option<(&str, &str)> {
+    let text = text.trim_start();
+    let quote = text.chars().next()?;
+    if quote != '"' && quote != '\'' {
+        return None;
+    }
+    let after = &text[quote.len_utf8()..];
+    let end = after.find(quote)?;
+    Some((&after[..end], &after[end + quote.len_utf8()..]))
+}
+
+fn add_unique_name(names: &mut Vec<String>, name: &str) {
+    let name = name.trim();
+    if !name.is_empty() && !names.iter().any(|existing| existing == name) {
+        names.push(name.to_string());
+    }
+}
+
+/// Icon names a ternary expression produces: the quoted strings right
+/// after each `?` or `:` (quoted conditions such as `=== "dir"` are not
+/// icon names and are skipped).
+fn ternary_branch_names(expression: &str, names: &mut Vec<String>) {
+    let mut rest = expression;
+    while let Some(position) = rest.find(['?', ':']) {
+        let after = &rest[position + 1..];
+        if let Some((name, _)) = leading_quoted(after) {
+            add_unique_name(names, name);
+        }
+        rest = after;
+    }
+}
+
+/// Every double-quoted string in `segment` (assumes no escaped quotes).
+fn quoted_strings(segment: &str) -> Vec<String> {
+    let mut values = Vec::new();
+    let mut rest = segment;
+    while let Some(start) = rest.find('"') {
+        let Some((value, remainder)) = leading_quoted(&rest[start..]) else {
+            break;
+        };
+        values.push(value.to_string());
+        rest = remainder;
+    }
+    values
+}
+
+/// Phase 07 design-system guard: one consolidated pin for the shipped
+/// design bar, so later edits cannot quietly reintroduce the warm palette
+/// or decorative body gradients, drop the accessibility media rules,
+/// reference an icon the inline set does not define, or revive the guided
+/// demo. The Phase 06 contrast ratios for the final token values are
+/// pinned separately by `text_tokens_meet_wcag_contrast_on_their_surfaces`.
+#[test]
+fn design_system_guard_keeps_neutral_palette_primitives_and_first_run() {
+    // Neutral palette: the pre-redesign warm browns and orange accent must
+    // not come back in any token or component rule.
+    let css_lower = APP_CSS.to_ascii_lowercase();
+    for literal in ["#0f0d0b", "#e2603f", "#f08a64", "#181411", "#241e19"] {
+        assert!(
+            !css_lower.contains(literal),
+            "web/app.css must not contain the old warm palette literal {literal}"
+        );
+    }
+
+    // No decorative gradients on the page background: the standalone body
+    // rule (the one painting the background, after the html,body height
+    // rule) stays flat. A linear gradient elsewhere (a fade) is fine.
+    let mut rest = APP_CSS;
+    let mut body_block = None;
+    while let Some(start) = rest.find("body {") {
+        let block = &rest[start..];
+        let end = block
+            .find('}')
+            .expect("web/app.css body rule must close with a brace");
+        let candidate = &block[..end];
+        if candidate.contains("background:") {
+            body_block = Some(candidate);
+            break;
+        }
+        rest = &block[end..];
+    }
+    let body_block =
+        body_block.expect("web/app.css must define a standalone body rule painting the background");
+    for gradient in ["radial-gradient", "linear-gradient"] {
+        assert!(
+            !body_block.contains(gradient),
+            "the standalone body rule must not paint a decorative {gradient} background"
+        );
+    }
+
+    // Primitives support: keyboard focus, reduced motion and coarse
+    // pointers all keep their stylesheet rules.
+    for fragment in [
+        ":focus-visible",
+        "prefers-reduced-motion",
+        "pointer: coarse",
+    ] {
+        assert!(
+            APP_CSS.contains(fragment),
+            "web/app.css must contain {fragment} rules so keyboard focus, reduced motion and coarse pointers stay supported"
+        );
+    }
+
+    // Icons: window.bricksIcon is defined, and every icon name referenced
+    // from index.html or app.js exists in the inline set. References come
+    // from data-icon slots, quoted or ternary icon(...) first arguments,
+    // the traceIcon and chipIcon dispatch tables, and emptyOps marks.
+    assert!(
+        ICONS_JS.contains("window.bricksIcon"),
+        "web/icons.js must define window.bricksIcon"
+    );
+    let mut referenced: Vec<String> = Vec::new();
+
+    let mut rest = INDEX_HTML;
+    while let Some(start) = rest.find("data-icon=") {
+        let after = &rest[start + "data-icon=".len()..];
+        match leading_quoted(after) {
+            Some((name, remainder)) => {
+                add_unique_name(&mut referenced, name);
+                rest = remainder;
+            }
+            None => rest = after,
+        }
+    }
+
+    let mut rest = APP_JS;
+    while let Some(start) = rest.find("icon(") {
+        let after = &rest[start + "icon(".len()..];
+        let end = after.find([',', ')']).unwrap_or(after.len());
+        let first_argument = &after[..end];
+        if let Some((name, _)) = leading_quoted(first_argument) {
+            add_unique_name(&mut referenced, name);
+        } else {
+            ternary_branch_names(first_argument, &mut referenced);
+        }
+        rest = after;
+    }
+
+    let trace_icon = js_segment("function traceIcon(kind)", "// ---------- focus helpers");
+    for name in quoted_strings(trace_icon) {
+        add_unique_name(&mut referenced, &name);
+    }
+
+    let chip_start = APP_JS
+        .find("const chipIcon")
+        .expect("web/app.js must define the run-chip icon selection");
+    let chip_definition = &APP_JS[chip_start..];
+    let chip_definition = &chip_definition[..chip_definition
+        .find(';')
+        .expect("the chipIcon definition must end with a semicolon")];
+    ternary_branch_names(chip_definition, &mut referenced);
+
+    // emptyOps(title, text, iconName): the optional third argument names
+    // the empty-state mark handed to icon(iconName).
+    let mut rest = APP_JS;
+    while let Some(start) = rest.find("emptyOps(") {
+        let mut after = &rest[start + "emptyOps(".len()..];
+        let mut parsed = true;
+        for _ in 0..2 {
+            match leading_quoted(after) {
+                Some((_, remainder)) => {
+                    after = remainder.trim_start();
+                    match after.strip_prefix(',') {
+                        Some(stripped) => after = stripped,
+                        None => {
+                            parsed = false;
+                            break;
+                        }
+                    }
+                }
+                None => {
+                    parsed = false;
+                    break;
+                }
+            }
+        }
+        if parsed {
+            if let Some((name, _)) = leading_quoted(after) {
+                add_unique_name(&mut referenced, name);
+            }
+        }
+        rest = &rest[start + "emptyOps(".len()..];
+    }
+
+    // The names web/icons.js actually defines, parsed from its paths
+    // lookup (quoted keys are hyphenated names).
+    let paths = ICONS_JS
+        .split("const paths = {")
+        .nth(1)
+        .expect("web/icons.js must define its paths lookup");
+    let paths = paths
+        .split("};")
+        .next()
+        .expect("web/icons.js paths lookup must close");
+    let mut defined: Vec<String> = Vec::new();
+    for line in paths.lines() {
+        let line = line.trim_start();
+        if line.is_empty() {
+            continue;
+        }
+        if let Some(quoted) = line.strip_prefix('"') {
+            if let Some((name, _)) = quoted.split_once('"') {
+                add_unique_name(&mut defined, name);
+            }
+        } else if let Some((key, _)) = line.split_once(':') {
+            add_unique_name(&mut defined, key);
+        }
+    }
+    assert!(
+        defined.len() >= 20,
+        "the defined-icon scan must cover the inline icon set, found only {}",
+        defined.len()
+    );
+    assert!(
+        referenced.len() >= 20,
+        "the icon reference scan must cover the icons used across web/index.html and web/app.js, found only {}: {referenced:?}",
+        referenced.len()
+    );
+    for name in &referenced {
+        assert!(
+            defined.contains(name),
+            "icon {name:?} is referenced from web/index.html or web/app.js but is not defined in web/icons.js"
+        );
+    }
+
+    // First-run: no guided demo anywhere in the shell. The seeded
+    // workspace replaced it, so neither file may reference a demo again.
+    assert!(
+        !APP_JS.to_ascii_lowercase().contains("demo"),
+        "web/app.js must not reference the guided demo"
+    );
+    assert!(
+        !INDEX_HTML.to_ascii_lowercase().contains("demo"),
+        "web/index.html must not reference the guided demo"
+    );
+}
+
 #[test]
 fn accessibility_assets_keep_landmarks_tabs_dialog_and_motion_rules() {
     // Consolidated regression guard for the Phase 06 asset contract: the
