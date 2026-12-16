@@ -25,8 +25,30 @@ Milestones are committed individually:
 - [x] **M2** — Chat workspace, bots, persistent store
 - [x] **M3** — Agent runtime, per-bot computers, policy + approvals, delegation, providers
 - [x] **M4** — Routines, replayable workflows, reviewable memory
-- [x] **M5** — Web UI and guided demo
+- [x] **M5** - Web UI
 - [x] **M6** — Documentation, container, final polish
+
+### Polish milestones (Initiation playbook)
+
+- [x] **Design system and primitives** - neutral dark token system in
+  `web/app.css`, vendored Inter variable font embedded in the binary and
+  served at `/fonts/inter-variable.woff2`, inline SVG icon set in
+  `web/icons.js`, and shared controls (buttons, icon buttons, pills/badges,
+  tabs, fields, cards, chips) with visible focus states.
+- [x] **Shell and conversation** - refined three-column workspace: sidebar
+  with team, channels and teammates, readable grouped message stream, and a
+  focused composer.
+- [x] **Ops rail with run metrics** - Review / Activity / Team rail and run
+  traces with elapsed time and, when a provider reports it, prompt and
+  completion token usage. Run timing and usage fields load with defaults, so
+  older `state.json` files still work.
+- [x] **First-run seed** - a default `cargo run -- serve` on a brand-new or
+  empty data directory seeds the Operations team, its channels, the template
+  bots, a short recent conversation, and completed runs behind the replies.
+  `--no-seed` starts empty instead.
+- [x] **Mobile and accessibility** - responsive drawers, 44px touch targets
+  on coarse pointers, safe-area insets, keyboard navigation and focus
+  management, reduced-motion support, and contrast-guarded text tokens.
 
 ## Quickstart
 
@@ -45,7 +67,9 @@ cargo run -- serve --no-seed
 ```
 
 `--seed` remains available to force-seed on any boot (seeding is idempotent),
-as does the standalone `cargo run -- seed` subcommand.
+as does the standalone `cargo run -- seed` subcommand. With `--no-seed` the
+workspace starts empty and the UI shows a welcome panel with install and
+create actions instead of seeded content.
 
 Then open <http://127.0.0.1:8787> or drive the API:
 
@@ -86,23 +110,43 @@ The scheduler checks routines every 15 seconds while the server is running.
 ### Web UI
 
 Open <http://127.0.0.1:8787> after `cargo run -- serve`. The vanilla-JS,
-no-build-step UI (embedded in the binary, no CDNs) ships with:
+no-build-step UI is embedded in the binary with no CDNs (the Inter variable
+font and the inline SVG icons are served locally too) and ships with:
 
-- a three-column workspace: channels + team on the left, chat in the middle,
-  and an operations rail on the right with **Review** (approvals, learnings,
-  outbox), **Activity** (run traces, replayable workflows, routines), and
-  **Team** (bots);
+- a **neutral dark design system**: one token block for palette, spacing,
+  radii, shadows, type, motion and focus rings, flat surfaces with no
+  decorative body gradients, the vendored Inter font at
+  `/fonts/inter-variable.woff2`, and an inline SVG icon set at `/icons.js`
+  shared by the shell, the ops rail and the modals;
+- a **seeded first-run workspace**: on a brand-new or empty data directory
+  the UI opens populated with the Operations team, its channels, the
+  template bots, a short recent conversation and completed runs; start with
+  `--no-seed` for an empty workspace with a welcome panel instead;
+- a three-column workspace built on shared primitives: channels + team on
+  the left, chat in the middle, and an operations rail on the right with
+  **Review** (approvals, learnings, outbox), **Activity** (run traces,
+  replayable workflows, routines), and **Team** (bots);
 - **approval review** with tool arguments, approve/reject, and a jump to the
   run trace; **learn review** for shared memory;
 - a **bot computer browser**: per-bot private workspaces with folder browsing
   and file reading (`GET /api/bots/{id}/computer`, `/computer/file`);
-- **run traces**: full event timeline, tool calls, and *Save as workflow*;
+- **run traces**: full event timeline, tool calls, started/finished and
+  elapsed time, prompt/completion token totals when the provider reports
+  usage (the offline `mock` provider and the seeded runs record 0; there is
+  no cost estimate), and *Save as workflow*;
 - **routine toggles** (`PATCH /api/routines/{id} {"enabled": true}`) and
   *Run now*; **template install** from the catalog;
 - **live updates** via Server-Sent Events at `GET /api/events`, with polling
   fallback;
-- responsive layout; everything rendered with escaped markdown-lite (no XSS);
-- a **local outbox** view — `email_send` is simulated, nothing leaves the
+- **mobile and accessibility support**: sidebar and ops rail become drawers
+  on narrower viewports, coarse pointers get at least 44px targets and
+  safe-area insets, shortcut hints hide on touch, and the UI has a skip
+  link, labelled landmarks and live regions, keyboard-operable tabs, lists
+  and mentions, a visible `:focus-visible` ring, modal focus that
+  moves in on open and returns on close, and `prefers-reduced-motion`
+  support; text tokens are contrast-guarded by tests;
+- everything rendered with escaped markdown-lite (no XSS);
+- a **local outbox** view - `email_send` is simulated, nothing leaves the
   machine.
 
 ### Run in Docker
